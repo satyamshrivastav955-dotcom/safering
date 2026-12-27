@@ -87,7 +87,9 @@ def main() -> None:
             command.add_argument("--port", type=int, default=8000)
         if name == "eval":
             command.add_argument("--calls", type=Path, default=Path("evals/calls.jsonl"))
-            command.add_argument("--split", choices=("dev", "held_out", "all"), default="held_out")
+            command.add_argument(
+                "--split", choices=("dev", "held_out", "held_out_2", "all"), default="held_out"
+            )
             command.add_argument("--save", type=Path, help="also write the results as JSON")
     args = parser.parse_args()
 
@@ -101,7 +103,7 @@ def main() -> None:
         if args.command == "serve" and settings.brain == "offline":
             raise ConfigError(
                 "Real calls need an AI model: set SAFERING_BRAIN to local (free) or claude. With the "
-                "rules alone, the owner's phone rang for 14 of 24 test scams."
+                "rules alone, the owner's phone rang for 12 of 24 test scams."
             )
         if settings.brain == "local":
             prepare(settings.local_url, settings.local_model)

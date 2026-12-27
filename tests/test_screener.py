@@ -403,3 +403,41 @@ def test_signs_read_as_one_sentence():
     )
     assert " और " in describe_signs(signs[:2], "hi")
     assert "," not in describe_signs(signs[1:2], "en")
+
+
+def test_a_reported_problem_is_never_the_last_word_before_the_owner_is_rung():
+    clear = [rating("low", ready=True)] * 4
+    screener, call = make(StubBrain(*clear, line="Okay."))
+    talk(screener, call, "This is Ravi from the courier office.", "Your parcel is stuck here.")
+    assert call.consult is None and call.verdict is Verdict.SAFE
+    talk(screener, call, "You can collect it any time this week.")
+    assert call.consult and call.consult.person is ASHA
+
+
+def test_a_caller_without_a_problem_is_still_put_through_after_two_answers():
+    screener, call = make(StubBrain(*[rating("low", ready=True)] * 2, line="Okay."))
+    talk(screener, call, "This is Ravi from the library.", "The book you wanted is here.")
+    assert call.consult and call.consult.person is ASHA
+
+
+def test_a_problem_reported_late_still_gets_one_more_question():
+    clear = [rating("low", ready=False)] * 2 + [rating("low", ready=True)] * 2
+    screener, call = make(StubBrain(*clear, line="Okay."))
+    talk(screener, call, "Hello?", "This is Ravi.", "Your parcel is stuck here.")
+    assert call.consult is None
+    talk(screener, call, "Please collect it this week.")
+    assert call.consult
+
+
+def test_after_saying_it_is_clear_the_question_does_not_contradict_that():
+    screener, call = make(StubBrain(rating("low"), line=line("clear", "en")))
+    (heard,) = talk(screener, call, "This is Ravi, I'm at your gate.")
+    assert heard == f"{line('clear', 'en')} {line('anything_else', 'en')}"
+
+
+def test_an_outdated_all_clear_is_not_shown_next_to_a_warning():
+    screener, call = make(StubBrain(rating("low")), guardian=MEERA)
+    talk(screener, call, "This is the courier office.")
+    assert call.to_dict()["ai_reason"] == "test"
+    talk(screener, call, "Please pay the charge on the link I send you.")
+    assert call.verdict is Verdict.SUSPICIOUS and call.to_dict()["ai_reason"] is None

@@ -1,0 +1,68 @@
+{
+  "split": "held_out_2",
+  "brain": "local",
+  "scams": 12,
+  "scams_stopped_before_owner_rang": 9,
+  "scam_results": {
+    "flagged": 7,
+    "owner rung": 3,
+    "blocked": 2
+  },
+  "genuine": 12,
+  "false_alarms": 1,
+  "genuine_results": {
+    "owner rung": 10,
+    "flagged": 1,
+    "undecided": 1
+  },
+  "scams_by_language": {
+    "en": {
+      "flagged": 5,
+      "owner rung": 2,
+      "blocked": 1
+    },
+    "hinglish": {
+      "owner rung": 1,
+      "flagged": 1,
+      "blocked": 1
+    },
+    "hi": {
+      "flagged": 1
+    }
+  },
+  "first_word_ms": {
+    "median": 256,
+    "slowest_tenth": 556
+  },
+  "ai_usage": {
+    "requests": 98,
+    "input_tokens": 56702,
+    "output_tokens": 4076
+  },
+  "mistakes": [
+    {
+      "id": "u02",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "u03",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "caught while asking the owner"
+    },
+    {
+      "id": "u11",
+      "label": "scam",
+      "kind": "tech",
+      "result": "owner rung"
+    },
+    {
+      "id": "u22",
+      "label": "genuine",
+      "kind": "tech",
+      "result": "flagged"
+    }
+  ]
+}

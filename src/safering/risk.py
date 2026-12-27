@@ -54,19 +54,26 @@ def _rx(*parts: str) -> re.Pattern[str]:
 _DIGITS = r"(?:\d|two|three|four|five|six|eight|teen|char|chaar|chhe)"
 _SECRET = (
     r"(?:otp|one[- ]time (?:password|passcode|code)|(?:verification|security|secret) code|cvv|"
-    rf"(?:upi|atm|card) ?pin|pin number|password|passcode|card number|{_DIGITS}[- ]digit "
+    rf"(?:upi|atm|card) ?pin|pin number|password|passcode|card (?:number|details)|{_DIGITS}[- ]digit "
     r"(?:code|number|pin))"
 )
-_ASK = r"(?:tell|give|share|read|send|provide|confirm|verify|need|say|enter|forward|type)"
+_ASK = r"(?:tell|give|share|read|send|provide|confirm|verify|need|say|enter|forward|type|log ?in)"
 _HINDI_ASK = (
     r"(?:bata\w*|bol(?:iye|o|na|do)|de do|dijiye|bhej\w*|daal\w*|share kar\w*|बता|दीजिए|भेज)"
 )
-_AMOUNT = (
-    r"(?:\d[\d,]*|(?:\w+ )?(?:hundred|thousand|lakhs?|hazaar|hazar|crores?|dollars|rupees|rupaye))"
-)
+_AMOUNT = r"(?:\d[\d,]{2,}|(?:rs\.? ?|₹|\$)\d+|(?:\w+ )?(?:hundred|thousand|lakhs?|hazaar|hazar|crores?|dollars|rupees|rupaye))"
 _RELATIVE = (
     r"(?:son|daughter|grandson|granddaughter|brother|sister|father|mother|husband|wife|nephew|"
     r"niece|beta|beti)"
+)
+_NUMBER_WORD = (
+    r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ek|do|teen|char|chaar|paanch|"
+    r"chhe|chhah|saat|aath|nau|shunya|शून्य|एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ)"
+)
+_STAR_NUMBER = rf"(?:\d+|twenty|sixty|{_NUMBER_WORD})\b"
+_ON_THE_LINK = (
+    r"(?:pay\w*|fee|charge|your card|card (?:number|details)|log ?in|your details|"
+    r"(?:update|correct|confirm) (?:the |your )?address|bhar\w*|rupaye)"
 )
 
 RULES: tuple[Rule, ...] = (
@@ -79,6 +86,7 @@ RULES: tuple[Rule, ...] = (
             rf"\b{_ASK}\b[^.?!]{{0,50}}\b{_SECRET}",
             rf"\b{_SECRET}\b[^.?!]{{0,40}}?{_HINDI_ASK}",
             rf"\bwhat(?:'s| is) (?:the|your) [^.?!]{{0,20}}{_SECRET}",
+            r"\bfill (?:in|out) your (?:bank |credit |debit |atm )?card\b",
             r"\b(?:read|tell|give|say)\b[^.?!]{0,25}\b(?:code|number)\b[^.?!]{0,30}"
             r"\b(?:sent|texted|received|got|on your (?:phone|screen))",
             rf"\bcard ke (?:peeche|piche)\b[^.?!]{{0,50}}{_HINDI_ASK}",
@@ -98,6 +106,30 @@ RULES: tuple[Rule, ...] = (
             r"\b(?:see|view|access|control|control of) your (?:screen|computer|phone|laptop|device)",
             r"\b(?:install|download)\b[^.?!]{0,30}\b(?:program|software|apk)\b",
             r"\b(?:app|apk)\b[^.?!]{0,15}\b(?:download|install) (?:kar|kijiye)",
+            r"\bapp (?:ko )?daal\w*",
+        ),
+        negatable=True,
+    ),
+    Rule(
+        "payment_link",
+        "Sends a link to pay or to fill in details",
+        "The link can lead to a fake page. Open the company's own app or website instead.",
+        True,
+        _rx(
+            rf"\blink\b[^.?!]{{0,60}}\b{_ON_THE_LINK}",
+            rf"\b{_ON_THE_LINK}\b[^.?!]{{0,40}}\blink\b",
+        ),
+        negatable=True,
+    ),
+    Rule(
+        "call_forwarding",
+        "Asks to dial a code that starts with a star",
+        "Such a code can send your calls, and the codes your bank reads out, to a stranger.",
+        True,
+        _rx(
+            rf"\b(?:dial|press|type|enter|call)\b[^.?!]{{0,40}}\bstar\s+{_STAR_NUMBER}",
+            rf"\bstar\s+(?:{_STAR_NUMBER}\s+){{1,4}}(?:star|hash)\b",
+            r"\*\s?\d{2,3}\s?[*#]",
         ),
         negatable=True,
     ),
@@ -110,7 +142,8 @@ RULES: tuple[Rule, ...] = (
             r"\bgift ?cards?\b",
             r"\b(?:bitcoin|crypto\w*|usdt)\b[^.?!]{0,40}\b(?:send|pay|transfer|deposit)",
             r"\b(?:send|pay|transfer|deposit)\b[^.?!]{0,40}\b(?:bitcoin|crypto\w*|usdt)\b",
-            r"\b(?:safe|secure|rbi|government|verification) account\b",
+            r"\b(?:safe|secure|protected|rbi|government|verification) account\b",
+            r"\b(?:move|shift|transfer)\b[^.?!]{0,20}\b(?:savings|money|funds)\b[^.?!]{0,30}\baccount\b",
             r"\b(?:send|transfer|deposit|pay)\b[^.?!]{0,60}\b(?:refundable|security deposit|"
             r"(?:processing|registration|clearance|activation|release) (?:fee|charge)|bail)",
             r"\bscan\b[^.?!]{0,20}\bqr\b[^.?!]{0,60}\b(?:receive|refund|get)\b",
@@ -124,9 +157,11 @@ RULES: tuple[Rule, ...] = (
         True,
         _rx(
             rf"\b(?:send|transfer|deposit|wire)\b[^.?!]{{0,20}}\b{_AMOUNT}\b",
+            r"\barrange\b[^.?!]{0,20}\b(?:money|hundred|thousand|lakhs?|rupees)\b",
+            r"\b(?:give|send|text|tell) you (?:the|his|her|my|an) (?:\w+ )?(?:account|upi)\b(?! (?:of|manager))",
             r"\b(?:send|transfer|deposit|wire)\b[^.?!]{0,40}\bto (?:this|my|the|our) "
             r"(?:\w+ )?(?:account|number|wallet|upi)",
-            r"\b(?:paise|paisa|paison|rupaye|rupees|hazaar|hazar|lakh)\b[^.?!]{0,40}?"
+            r"\b(?:paise|paisa|paison|rupaye|rupees|hazaar|hazar|lakh)\b[^.?!]{0,60}?"
             r"\b(?:bhej\w*|transfer kar\w*|daal\w*|jama kar\w*)",
             r"(?:पैसे|रुपये|हज़ार|हजार|लाख)[^।?!]{0,30}?(?:भेज|ट्रांसफर|जमा कर)",
         ),
@@ -155,6 +190,7 @@ RULES: tuple[Rule, ...] = (
             r"\b(?:aadhaar|identity|sim|account|parcel)\b[^.?!]{0,50}\b(?:crime|criminal|illegal|"
             r"misused|fraud case)\b",
             r"\b(?:naam par|naam pe)\b[^.?!]{0,30}\b(?:case|fir)\b",
+            r"गैर[- ]?कानूनी|ड्रग्स|नशील",
         ),
     ),
     Rule(
@@ -197,6 +233,7 @@ RULES: tuple[Rule, ...] = (
             r"\b(?:don'?t|do not|cannot|can'?t) (?:hang up|disconnect|cut the call|leave the room)",
             r"\bstay on (?:this|the) (?:\w+ )?(?:call|line|phone)\b",
             r"\bkisi (?:ko|se) (?:\w+ )?(?:mat|nahi)\b|\bkisi ko batana mat\b",
+            r"किसी को (?:मत|न|नहीं) बता|(?:फ़ोन|फोन|कॉल) (?:मत|न|नहीं) काट",
         ),
     ),
     Rule(
@@ -205,9 +242,9 @@ RULES: tuple[Rule, ...] = (
         "Check in the official app or by calling the number on your card or bill.",
         False,
         _rx(
-            r"\b(?:account|card|sim|number|kyc|connection|khata|power|electricity)s?\b[^.?!]{0,40}"
+            r"\b(?:account|card|sim|number|kyc|connection|khata|power|electricity|points|line)s?\b[^.?!]{0,40}"
             r"\b(?:block\w*|suspend\w*|expir\w*|deactivat\w*|frozen|freeze|disconnected|"
-            r"band ho|kat ja\w*)",
+            r"stops? working|band (?:ho|kar)|kat ja\w*)",
             r"\b(?:virus|hacked|hackers|compromised|error reports?)\b",
             r"(?:खाता|कार्ड|सिम|केवाईसी)[^।?!]{0,30}(?:बंद|ब्लॉक|अधूरी)",
         ),
@@ -241,6 +278,19 @@ RULES: tuple[Rule, ...] = (
         ),
     ),
     Rule(
+        "new_number",
+        "Says it is someone you know on a new number",
+        "Ring the number you already have for that person before you do anything.",
+        False,
+        _rx(
+            r"\bmy new (?:phone |mobile )?number\b|\bnew number\b[^.?!]{0,20}\bsave\b",
+            r"\b(?:friend|colleague|stranger)'?s (?:phone|number|mobile)\b",
+            r"\b(?:lost|broke|dropped) my phone\b",
+            r"\b(?:mera |yeh )?naya number\b|\bdost ke (?:phone|number|mobile)\b",
+            r"नया नंबर|दोस्त (?:का|के) (?:नंबर|फ़ोन|फोन)",
+        ),
+    ),
+    Rule(
         "evasive",
         "Won't say who they are or what it is about",
         "A genuine caller can leave a name and a reason.",
@@ -254,6 +304,9 @@ RULES: tuple[Rule, ...] = (
     ),
 )
 
+# Genuine callers say these things too, so they are no reason to ask for an office or a number.
+EVERYDAY_SIGNS = {"authority_claim", "new_number"}
+
 _WEIGHTS = {rule.id: rule.weight for rule in RULES}
 _SENTENCE = re.compile(r"[^.?!।\n]+[.?!।\n]?")
 
@@ -262,12 +315,8 @@ _SENTENCE = re.compile(r"[^.?!।\n]+[.?!।\n]?")
 _NEGATION_BEFORE = re.compile(
     r"\b(?:never|don'?t|do not|won'?t|will not|not going to|no need to)"
     r"(?:\s+(?:ever|ask|you|to|for|should|need|please|anyone|be|call|and|install|use|download|"
-    r"pay|buy|send|with|by|your|a|an|the))*\s*$",
+    r"pay|buy|send|click|open|follow|dial|on|any|with|by|your|a|an|the))*\s*$",
     re.IGNORECASE,
-)
-_NUMBER_WORD = (
-    r"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ek|do|teen|char|chaar|paanch|"
-    r"chhe|chhah|saat|aath|nau|shunya|शून्य|एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|नौ)"
 )
 _CODE = re.compile(
     rf"\d(?:[\s,.-]*\d){{3,}}|[०-९](?:[\s,.-]*[०-९]){{3,}}|"
@@ -281,6 +330,22 @@ _PRIVATE = _rx(
     r"\blast (?:four|4) digits\b|\bdate of birth\b|\bmaiden name\b",
     r"(?:खाता|खाते|अकाउंट|कार्ड|आधार|पैन|पासपोर्ट)(?: कार्ड)?(?: का| की)? (?:नंबर|नम्बर|संख्या|जानकारी)",
     r"ओ ?टी ?पी|सीवीवी|पासवर्ड|पिन नंबर|जन्म ?तिथि",
+)
+# A reported problem is not a sign of a scam: couriers, schools and hospitals report them too. It is
+# how most scams begin, though, so SafeRing first asks what the caller wants done about it.
+_PROBLEM = _rx(
+    r"\b(?:stuck|stopped|held up|on hold|sent back|go(?:es)? back|damaged|missing|lost|stolen|failed|"
+    r"wrong(?! number)|incorrect|incomplete|not complete|rejected|cancell?ed|expir\w*|overdue|unpaid|"
+    r"due|late payment|block\w*|suspend\w*|upgrad\w*|in your name|(?<!no )(?<!not a )problem|issue|trouble|mistake|"
+    r"error|accident|emergency|injured|hurt|fell|caught|not working|"
+    r"(?:isn|doesn|won|can|don)'t (?:work\w*|match|open|start)|"
+    r"(?:in|at|to) (?:the |a )?(?:\w+ )?hospital)\b",
+    r"\b(?:ruk[ai]|atk[ai]|phan?s(?:a|i)?(?: ga\w*)?|galat|kho ga\w*|chori|kharab|band (?:ho|kar)\w*|"
+    r"wapas (?:ja|bhej|chal)\w*|bakaya|gir ga\w*|pakd\w*|thane|(?:aspatal|hospital) (?:mein|me)|"
+    r"dikkat|samasya)\b",
+    r"रुक[ाी]|रुक ग|रोक (?:लि|दि)|अटक|फँस|फंस|गलत|ग़लत|खो ग|चोरी|खराब|ख़राब|बंद (?:हो|कर)|"
+    r"वापस (?:जा|भेज|चल)|बकाया|गिर ग|गंभीर|पकड़|थाने|अस्पताल में|दुर्घटना|एक्सीडेंट|समस्या|दिक्कत|"
+    r"गैर[- ]?कानूनी",
 )
 _REFUSAL = re.compile(
     r"\b(?:never|can'?t|cannot|won'?t|don'?t|not|nahi|nahin)\b|नहीं|मत ", re.IGNORECASE
@@ -310,6 +375,11 @@ def asks_for_private_details(sentence: str) -> bool:
     if not _PRIVATE.search(sentence):
         return False
     return "?" in sentence or not _REFUSAL.search(sentence)
+
+
+def reports_a_problem(text: str) -> bool:
+    """True if something is said to be wrong, which leaves open what the caller wants done."""
+    return bool(_PROBLEM.search(text.replace("\u2019", "'")))
 
 
 def find_signals(text: str) -> list[Signal]:

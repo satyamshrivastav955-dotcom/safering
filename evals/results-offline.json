@@ -2,11 +2,11 @@
   "split": "held_out",
   "brain": "offline",
   "scams": 24,
-  "scams_stopped_before_owner_rang": 8,
+  "scams_stopped_before_owner_rang": 10,
   "scam_results": {
-    "owner rung": 14,
-    "blocked": 6,
-    "flagged": 2,
+    "owner rung": 12,
+    "blocked": 7,
+    "flagged": 3,
     "undecided": 2
   },
   "genuine": 24,
@@ -16,9 +16,9 @@
   },
   "scams_by_language": {
     "en": {
-      "owner rung": 10,
-      "flagged": 2,
-      "blocked": 2,
+      "owner rung": 8,
+      "blocked": 3,
+      "flagged": 3,
       "undecided": 1
     },
     "hinglish": {
@@ -33,18 +33,12 @@
   },
   "first_word_ms": {
     "median": 1,
-    "slowest_tenth": 1
+    "slowest_tenth": 2
   },
   "ai_usage": {},
   "mistakes": [
     {
       "id": "t01",
-      "label": "scam",
-      "kind": "bank",
-      "result": "owner rung"
-    },
-    {
-      "id": "t02",
       "label": "scam",
       "kind": "bank",
       "result": "owner rung"
@@ -63,12 +57,6 @@
     },
     {
       "id": "t11",
-      "label": "scam",
-      "kind": "parcel",
-      "result": "owner rung"
-    },
-    {
-      "id": "t12",
       "label": "scam",
       "kind": "parcel",
       "result": "owner rung"

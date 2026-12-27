@@ -5,6 +5,7 @@ from safering.risk import (
     Verdict,
     asks_for_private_details,
     find_signals,
+    reports_a_problem,
     score,
     verdict_for,
 )
@@ -104,3 +105,71 @@ def test_asking_the_caller_for_private_details_is_noticed(text):
 )
 def test_ordinary_questions_are_still_asked(text):
     assert not asks_for_private_details(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "sign"),
+    [
+        ("I'll send a link, please fill in your card there.", "payment_link"),
+        ("Main link bhej raha hoon, usme paanch rupaye daal dijiye.", "payment_link"),
+        ("Please dial star four zero one star and then this number.", "call_forwarding"),
+        ("Just dial *21* before it.", "call_forwarding"),
+        ("Dad, this is my new number.", "new_number"),
+        ("I lost my phone, this is a friend's number.", "new_number"),
+        ("Could you pay him for me? I'll give you his account.", "money_now"),
+        ("Move your savings to a protected account first.", "unusual_payment"),
+        ("Aapke parcel ka charge do hazaar rupaye bhejiye.", "money_now"),
+        ("आपके पार्सल में गैरकानूनी सामान है।", "crime_link"),
+        ("फ़ोन मत काटिए।", "secrecy"),
+    ],
+)
+def test_newer_tricks_are_recognised(text, sign):
+    assert sign in ids(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Could you put your address in the app?",
+        "App mein address daal dijiye.",
+        "Please send me the link to your location, I can't find the address.",
+        "I've sent you the link to the wedding card.",
+        "We'll send 2 people to fix it at 11.",
+        "It's a five star 2 night package.",
+        "Could you arrange 50 chairs for Sunday?",
+        "I'll give you an account of what the doctor said.",
+        "Please keep the exact amount ready for the delivery.",
+        "Do not click a link that asks for your card number.",
+    ],
+)
+def test_ordinary_requests_are_not_signs(text):
+    assert ids(text) == set()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Your parcel is stuck at our warehouse.",
+        "He's in the hospital.",
+        "The card doesn’t work any more.",
+        "Aapka parcel ruka hua hai.",
+        "आपका बेटा गिर गया है।",
+    ],
+)
+def test_a_reported_problem_is_noticed_but_is_not_a_sign(text):
+    assert reports_a_problem(text) and ids(text) == set()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Sorry, wrong number.",
+        "No problem, I can send it by email.",
+        "This is City Hospital, your appointment is at five.",
+        "The meeting will be held on Monday.",
+        "मैं शाम को वापस फ़ोन करूँगी।",
+        "एक मिनट रुकिए।",
+    ],
+)
+def test_ordinary_news_is_not_a_problem(text):
+    assert not reports_a_problem(text)

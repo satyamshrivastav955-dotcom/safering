@@ -203,6 +203,7 @@ def test_a_clear_caller_is_not_asked_more_questions():
         (["Hello", "Hi"], {"purpose": None}, "why"),
         (["Hello", "Your parcel is here"], {"caller_name": None}, "who"),
         (["Neha here", "Your report is ready"], {"caller_name": "Neha"}, "detail"),
+        (["Neha here", "This is my new number"], {"caller_name": "Neha"}, "detail"),
         (["Neha here", "Hurry up"], {"risk": "medium"}, "callback"),
         (["Neha here", "Hurry up", "Now"], {"risk": "medium"}, "office"),
     ],
@@ -307,3 +308,17 @@ def test_a_plain_ask_him_needs_no_model():
 
 def test_unknown_caller_is_not_shown_as_a_name():
     assert local._clean("Unknown caller") is None and local._clean(" Neha ") == "Neha"
+
+
+def test_a_reported_problem_is_met_with_one_fixed_question():
+    async def go():
+        brain, requests = brain_with(rows("Which office is that?"))
+        call = new_call("Your parcel is stuck at the airport.")
+        first = await listen(brain, call)
+        assert not requests  # a fixed line needs no model, so it is spoken at once
+        call.add_turn("agent", first)
+        call.add_turn("caller", "It has to be cleared.")
+        return first, await listen(brain, call)
+
+    first, second = asyncio.run(go())
+    assert first == line("what_now", "en") and second == "Which office is that?"

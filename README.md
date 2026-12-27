@@ -52,7 +52,7 @@ flowchart LR
 ```
 
 1. Twilio Conversation Relay turns speech into text and reads out the replies, on both calls.
-2. Fixed rules check every sentence for 13 warning signs, such as asking for an OTP.
+2. Fixed rules check every sentence for 16 warning signs, such as asking for an OTP.
 3. An AI model talks to the caller and rates the call. The caller hears the reply first and the check
    runs while they listen, so it adds no silence.
 4. Fixed code decides. The AI can raise the risk, but it can't clear a scam the rules found.
@@ -73,34 +73,40 @@ calls end and the person is told why.
 - SafeRing itself never asks a caller for a code, a password or an account, card or ID number. Every
   sentence the AI writes is checked before it is spoken, and such a question is replaced.
 - Saying "I'm from the bank" is never enough to end a call. It does mean one more question before
-  the owner is rung.
+  the owner is rung, and so does reporting a problem.
 - The AI judges the caller only on the caller's own line, not on what the family says on theirs.
 
 ## Results
 
-`safering eval` plays labelled calls from `evals/calls.jsonl`. 24 calls were used to improve the
-rules and the AI's instructions. The other 48, half scams and half genuine, were written before that and kept aside.
+`safering eval` plays labelled calls from `evals/calls.jsonl`. 50 calls were used to improve the
+rules and the AI's instructions. Another 72, half scams and half genuine, were kept aside and never used
+for that.
 
-| On the 48 calls kept aside | Fixed rules only | With the free AI |
+| With the free AI, on calls kept aside | First set, 48 calls | Second set, 24 calls |
 |---|---|---|
-| Scams recognised before the owner's phone rang | 8 of 24 | **20 of 24** |
-| Scams never recognised | 14 of 24 | 2 of 24 |
-| Genuine callers treated as suspicious | 0 of 24 | 1 of 24 |
-| Genuine callers hung up on | 0 of 24 | 0 of 24 |
-| First word after the caller stops, typical | scripted | 0.31 s |
-| First word, slowest tenth | scripted | 0.73 s |
+| Scams recognised before the owner's phone rang | **22 of 24** | **9 of 12** |
+| The same, with the version before this one | 20 of 24 | 3 of 12 |
+| The same, with the fixed rules only | 10 of 24 | 4 of 12 |
+| Genuine callers treated as suspicious | 1 of 24 | 1 of 12 |
+| Genuine callers hung up on | 0 of 24 | 0 of 12 |
+| First word after the caller stops, typical | 0.27 s | 0.26 s |
+| First word, slowest tenth | 0.58 s | 0.56 s |
 
-With the free AI, four scams still rang the owner: two were caught while the owner was being asked,
-and two were missed. The genuine caller was not cut off, but put to the guardian instead. The rules
-alone are not enough, so `safering serve` refuses to answer real calls without an AI model.
+The biggest change in this version: a caller who only reports a problem, such as a parcel that is
+stuck, is first asked what needs to be done. Scammers name their price at that point.
 
-Measured on December 27, 2026, with `qwen3-vl:4b-instruct` on a laptop with an RTX 4050 (6 GB), in one
-run. The version before this one recognised 19, so expect a call or two of difference between runs.
-The time covers SafeRing only, without the phone network, speech recognition or voice. Claude has not
-been measured. The raw results are in `evals/`.
+Five of the 36 scams still rang the owner: three about parcels, one about a relative in trouble and one
+fake support call. One of them was caught while the owner was being asked. The two genuine callers were
+not cut off, but put to the guardian. The rules alone are not enough, so `safering serve`
+refuses to answer real calls without an AI model.
 
-The same author wrote the calls and the rules, and no real recordings were used. Treat the numbers
-as a check on the design, not as accuracy on real calls.
+Measured on December 27, 2026, with `qwen3-vl:4b-instruct` on a laptop with an RTX 4050 (6 GB). The
+time covers SafeRing only, without the phone network, speech recognition or voice. Claude has
+not been measured. The raw results are in `evals/`.
+
+The second set was written on the day of the change, before any rule was touched, and a larger share of
+it is parcel and family scams. The same author wrote all the calls and the rules, and no real recordings
+were used. Treat the numbers as a check on the design, not as accuracy on real calls.
 
 ## Use the free AI on your computer
 
@@ -111,6 +117,7 @@ key, and call text never leaves the computer. A graphics card with 6 GB of memor
 ollama pull qwen3-vl:4b-instruct
 uv run safering demo --brain local
 uv run safering eval --brain local --save evals/results-local.json
+uv run safering eval --brain local --split held_out_2 --save evals/results-local-2.json
 ```
 
 A small model gets small jobs: fixed code picks what to ask next, the model puts it into words, and
@@ -173,8 +180,8 @@ practise at once, 150 times a day.
 - The family app alerts you while it is open or in the background. It can't wake a closed app, so the
   phone rings as well.
 - The rules cover English, Hindi and Hinglish phrases only.
-- One graphics card handles one job at a time, so several calls at once are answered more slowly with
-  the free AI.
+- One graphics card handles one job at a time. When three callers stopped talking at the same moment, each
+  heard something within 0.9 seconds, but checking what they said took up to 4.3 seconds instead of 1.6.
 - It doesn't detect cloned voices, because it only sees the transcript.
 - A genuine courier who asks for a delivery code can look suspicious.
 

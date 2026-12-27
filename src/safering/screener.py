@@ -16,7 +16,13 @@ from typing import Literal, Protocol
 from .brain import Brain, hide_relation, plain_question
 from .calls import Call, CallStore, Consult, Outcome, Person
 from .lines import ABOUT, ACKS, SOMEONE, Language, describe_signs, detect_language, line
-from .risk import Verdict, asks_for_private_details, find_signals, shares_a_secret
+from .risk import (
+    Verdict,
+    asks_for_private_details,
+    find_signals,
+    reports_a_problem,
+    shares_a_secret,
+)
 
 log = logging.getLogger(__name__)
 
@@ -209,7 +215,8 @@ class Screener:
             yield " " + self._close(call, Outcome.MESSAGE_TAKEN)
         elif "?" not in said:
             # Never leave the caller in silence with nothing to answer.
-            follow_up = line("follow_up", call.language)
+            clear = said.endswith(line("clear", call.language))
+            follow_up = line("anything_else" if clear else "follow_up", call.language)
             call.add_turn("agent", follow_up)
             call.notes.append(f'You also asked the caller: "{follow_up}"')
             yield " " + follow_up
@@ -457,11 +464,16 @@ def _shown(consult: Consult) -> str:
 
 
 def turns_needed(call: Call) -> int:
-    """How much a caller must say before the owner is rung. One small sign means one more answer.
+    """How much a caller must say before the owner is rung. Any doubt means one more answer.
 
-    Scammers often start with something harmless and only ask for a code or money after that.
+    Scammers start with something harmless, such as a parcel that is stuck, and only ask for a
+    code or money after that. So a small sign or a reported problem is never the last word.
     """
-    return MIN_CALLER_TURNS + bool(call.signals)
+    said = [turn.text for turn in call.turns if turn.speaker == "caller"]
+    for number, text in enumerate(said, 1):
+        if find_signals(text) or reports_a_problem(text):
+            return max(MIN_CALLER_TURNS, number) + 1
+    return MIN_CALLER_TURNS
 
 
 def _ack(call: Call) -> str:

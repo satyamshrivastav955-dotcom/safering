@@ -158,6 +158,13 @@ class Call:
         return verdict
 
     @property
+    def ai_reason(self) -> str | None:
+        """The AI's explanation, unless the rules have found something it does not explain."""
+        seen = self.assessment
+        alarmed = self.verdict in (Verdict.SUSPICIOUS, Verdict.SCAM)
+        return None if seen is None or (alarmed and seen.risk == "low") else seen.reason
+
+    @property
     def consulting(self) -> bool:
         return self.consult is not None and self.consult.open
 
@@ -308,7 +315,7 @@ class Call:
 
     def to_dict(self) -> dict[str, Any]:
         return self.summary() | {
-            "ai_reason": self.assessment.reason if self.assessment else None,
+            "ai_reason": self.ai_reason,
             "speaking": self.speaking,
             "risk_trace": self.risk_trace,
             "signals": [

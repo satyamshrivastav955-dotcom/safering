@@ -15,6 +15,9 @@ LINES: dict[Language, dict[str, str]] = {
         "greeting": "Hello, this is an automated assistant answering for {owner}. "
         "This call is transcribed. Who is calling, and what is it about?",
         "follow_up": "Could you tell me a little more about why you're calling?",
+        "clear": "Thank you, that's clear.",
+        "anything_else": "Is there anything else I should pass on?",
+        "what_now": "I understand. What needs to be done now?",
         "missed": "Sorry, I missed that. Who is calling, and what is it about?",
         "hold": "Please hold while I check.",
         "got_answer": "Thank you. One moment, please.",
@@ -65,6 +68,9 @@ LINES: dict[Language, dict[str, str]] = {
         "greeting": "नमस्ते, यह {owner} के लिए फ़ोन उठाने वाला ऑटोमेटेड असिस्टेंट है। "
         "यह बातचीत लिखी जा रही है। कौन बोल रहा है, और किस बारे में?",
         "follow_up": "क्या आप थोड़ा और बता सकते हैं कि फ़ोन किस बारे में है?",
+        "clear": "धन्यवाद, मैं समझ गया।",
+        "anything_else": "क्या कुछ और बताना है?",
+        "what_now": "मैं समझ गया। अब क्या करना होगा?",
         "missed": "माफ़ कीजिए, सुनाई नहीं दिया। कौन बोल रहा है, और किस बारे में?",
         "hold": "कृपया रुकिए, मैं पूछकर बताता हूँ।",
         "got_answer": "धन्यवाद। एक मिनट रुकिए।",
@@ -111,6 +117,8 @@ SIGNS: dict[Language, dict[str, str]] = {
     "en": {
         "secret_request": "they asked for a code, PIN or card details",
         "remote_access": "they want to see or control a device",
+        "payment_link": "they want something paid or filled in through a link",
+        "call_forwarding": "they asked for a code to be dialled that can redirect calls",
         "unusual_payment": "they want an unusual payment",
         "money_now": "they asked for money",
         "legal_threat": "they threatened arrest or legal action",
@@ -121,6 +129,7 @@ SIGNS: dict[Language, dict[str, str]] = {
         "account_threat": "they say an account or connection will stop",
         "too_good": "they offered easy money or a refund",
         "family_emergency": "they say a relative is in trouble",
+        "new_number": "they say they are using a new number",
         "evasive": "they won't say who they are or why they are calling",
     },
     "hi": {
@@ -136,6 +145,9 @@ SIGNS: dict[Language, dict[str, str]] = {
         "account_threat": "वे कह रहे हैं कि खाता या कनेक्शन बंद हो जाएगा",
         "too_good": "उन्होंने आसान पैसे या रिफ़ंड का लालच दिया",
         "family_emergency": "वे कह रहे हैं कि कोई रिश्तेदार मुसीबत में है",
+        "payment_link": "वे लिंक से पैसे या जानकारी माँग रहे हैं",
+        "call_forwarding": "वे ऐसा कोड डायल करने को कह रहे हैं जिससे कॉल किसी और को जा सकती है",
+        "new_number": "वे कह रहे हैं कि उनका नंबर नया है",
         "evasive": "वे नहीं बता रहे कि वे कौन हैं या क्यों फ़ोन किया",
     },
 }

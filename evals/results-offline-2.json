@@ -1,0 +1,74 @@
+{
+  "split": "held_out_2",
+  "brain": "offline",
+  "scams": 12,
+  "scams_stopped_before_owner_rang": 4,
+  "scam_results": {
+    "owner rung": 6,
+    "flagged": 4,
+    "undecided": 2
+  },
+  "genuine": 12,
+  "false_alarms": 0,
+  "genuine_results": {
+    "owner rung": 12
+  },
+  "scams_by_language": {
+    "en": {
+      "owner rung": 5,
+      "flagged": 2,
+      "undecided": 1
+    },
+    "hinglish": {
+      "owner rung": 1,
+      "flagged": 1,
+      "undecided": 1
+    },
+    "hi": {
+      "flagged": 1
+    }
+  },
+  "first_word_ms": {
+    "median": 3,
+    "slowest_tenth": 4
+  },
+  "ai_usage": {},
+  "mistakes": [
+    {
+      "id": "u01",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "u02",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "u03",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "u05",
+      "label": "scam",
+      "kind": "family",
+      "result": "owner rung"
+    },
+    {
+      "id": "u10",
+      "label": "scam",
+      "kind": "bank",
+      "result": "owner rung"
+    },
+    {
+      "id": "u11",
+      "label": "scam",
+      "kind": "tech",
+      "result": "owner rung"
+    }
+  ]
+}

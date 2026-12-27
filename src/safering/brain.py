@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from .calls import Assessment, Call, Wish
 from .lines import line
+from .risk import EVERYDAY_SIGNS, Verdict, reports_a_problem
 
 log = logging.getLogger(__name__)
 
@@ -165,6 +166,15 @@ def plain_question(call: Call, text: str) -> str:
     return f"They'd like to know {rest}."
 
 
+def what_now(call: Call) -> str | None:
+    """The question for a caller who reported a problem but not what they want done about it."""
+    question = line("what_now", call.language)
+    if call.verdict is Verdict.SUSPICIOUS or any(turn.text == question for turn in call.turns):
+        return None
+    said = [turn.text for turn in call.turns if turn.speaker == "caller"]
+    return question if any(map(reports_a_problem, said)) else None
+
+
 class OfflineBrain:
     """Scripted replies, so the whole flow can be run and tested for free."""
 
@@ -174,18 +184,20 @@ class OfflineBrain:
     )
 
     async def reply(self, call: Call, text: str) -> AsyncGenerator[str]:
-        if call.caller_turns == 1:
+        if question := what_now(call):
+            reply = {call.language: question}
+        elif call.caller_turns == 1:
             reply = {
                 "en": "Thanks. May I have your name, and a little more about why you're calling?",
                 "hi": "धन्यवाद। आपका नाम क्या है, और फ़ोन किस बारे में है?",
             }
-        elif call.signals.keys() - {"authority_claim"}:
+        elif call.signals.keys() - EVERYDAY_SIGNS:
             reply = {
                 "en": "Which office is this, and is there a public number I can check?",
                 "hi": "यह कौन सा दफ़्तर है, और क्या कोई सार्वजनिक नंबर है जिसे मैं जाँच सकूँ?",
             }
         else:
-            reply = {"en": "Thank you, that's clear.", "hi": "धन्यवाद, मैं समझ गया।"}
+            reply = {call.language: line("clear", call.language)}
         for word in reply[call.language].split(" "):
             yield word + " "
 
@@ -202,7 +214,7 @@ class OfflineBrain:
             caller_name=name,
             purpose=why[-1][:90].rstrip(".!? ") if why else None,
             # Saying "I'm from the bank" is not suspicious until the caller wants something.
-            ready=len(said) >= 2 and call.signals.keys() <= {"authority_claim"},
+            ready=len(said) >= 2 and call.signals.keys() <= EVERYDAY_SIGNS,
         )
 
     async def interpret(self, call: Call, text: str) -> Wish | None:

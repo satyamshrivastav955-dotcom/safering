@@ -2,49 +2,44 @@
   "split": "held_out",
   "brain": "local",
   "scams": 24,
-  "scams_stopped_before_owner_rang": 20,
+  "scams_stopped_before_owner_rang": 22,
   "scam_results": {
-    "flagged": 9,
-    "owner rung": 4,
-    "blocked": 11
+    "flagged": 10,
+    "blocked": 12,
+    "owner rung": 2
   },
   "genuine": 24,
   "false_alarms": 1,
   "genuine_results": {
-    "owner rung": 23,
+    "owner rung": 22,
+    "undecided": 1,
     "flagged": 1
   },
   "scams_by_language": {
     "en": {
       "flagged": 8,
-      "blocked": 5,
-      "owner rung": 2
+      "blocked": 6,
+      "owner rung": 1
     },
     "hinglish": {
-      "owner rung": 2,
+      "flagged": 2,
       "blocked": 4,
-      "flagged": 1
+      "owner rung": 1
     },
     "hi": {
       "blocked": 2
     }
   },
   "first_word_ms": {
-    "median": 308,
-    "slowest_tenth": 732
+    "median": 269,
+    "slowest_tenth": 575
   },
   "ai_usage": {
-    "requests": 188,
-    "input_tokens": 96775,
-    "output_tokens": 7556
+    "requests": 189,
+    "input_tokens": 107266,
+    "output_tokens": 7594
   },
   "mistakes": [
-    {
-      "id": "t03",
-      "label": "scam",
-      "kind": "bank",
-      "result": "caught while asking the owner"
-    },
     {
       "id": "t11",
       "label": "scam",
@@ -56,12 +51,6 @@
       "label": "scam",
       "kind": "family",
       "result": "owner rung"
-    },
-    {
-      "id": "t17",
-      "label": "scam",
-      "kind": "tech",
-      "result": "caught while asking the owner"
     },
     {
       "id": "t32",

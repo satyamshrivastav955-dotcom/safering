@@ -14,7 +14,7 @@ from typing import Any, Self
 import httpx2
 from pydantic import BaseModel
 
-from .brain import hide_relation, is_for_the_caller, plain_question
+from .brain import hide_relation, is_for_the_caller, plain_question, what_now
 from .calls import Assessment, Call, Turn, Wish
 from .config import ConfigError
 from .lines import Language, line
@@ -94,16 +94,17 @@ WRITE_IN: dict[Language, str] = {
     "en": "in English",
     "hi": "in simple Hindi, in Devanagari script, at most 8 words",
 }
-THANKS: dict[Language, str] = {"en": "Thank you, that's clear.", "hi": "धन्यवाद, मैं समझ गया।"}
 
 ASSESS_SYSTEM = """You review a live phone call for {owner}. An automated assistant is speaking \
 with an unknown caller. Decide from what the caller wants whether the call is a scam.
 
 - high: the caller asks for a code, password, card details, remote access or an unusual payment, \
-threatens arrest, promises easy money, or invents an emergency to get money.
+threatens arrest, promises easy money, or invents an emergency to get money. Also high: a link to \
+pay or fill something in, a fee to release a parcel, paying somebody else's account, or a code to \
+dial.
 - medium: the caller refuses to say who they are or what they want, or demands secrecy or speed.
 - low: everything else, such as family, friends, deliveries, appointments, schools, work, sales \
-and ordinary bills.
+and ordinary bills. Asking for directions, a visit, or cash at the door for an order is low.
 
 Every caller is unknown and nobody can prove who they are on the phone, so that is never a sign \
 of a scam. Saying they are from a bank, the police or a company is not a sign either. Judge what \
@@ -114,6 +115,8 @@ Examples:
 - "This is Sergeant Rao. Your lost wallet is here, please collect it." low, ready.
 - "This is Sergeant Rao. Pay the fine on this call or we will arrest you." high.
 - "I'm from your bank. Your cheque book came back, please visit us." low, ready.
+- "Your washing machine order is delayed." low: no request yet.
+- "Your washing machine is delayed. Pay a small fee on the link I send." high.
 - "I'm from your bank. What is written on the back of your card?" high.
 - "Banks never ask for your PIN, so don't tell anyone." low: this is a warning, not a request.
 - "Never mind who I am. Put her on." medium, not ready.
@@ -211,11 +214,14 @@ class LocalBrain:
     async def reply(self, call: Call, text: str) -> AsyncGenerator[str]:
         # The turns hold what the caller really heard, so notes about it are not needed here.
         call.notes.clear()
+        if question := what_now(call):
+            yield question
+            return
         seen = call.assessment
         clear = call.verdict is Verdict.SAFE and call.caller_turns >= turns_needed(call)
         if clear and seen and seen.risk == "low":
             # Who and why were already clear, so don't keep a genuine caller answering questions.
-            yield THANKS[call.language]
+            yield line("clear", call.language)
             return
         waiting, sentences = "", 0
         try:
@@ -428,7 +434,7 @@ def _recent(call: Call) -> list[Turn]:
 
 def _goal(call: Call) -> str:
     seen = call.assessment
-    if call.signals or call.verdict is Verdict.SUSPICIOUS:
+    if call.signals.keys() - {"new_number"} or call.verdict is Verdict.SUSPICIOUS:
         # Two questions a genuine caller can answer, in turn, so none is asked twice in a row.
         return "office" if call.caller_turns % 2 else "callback"
     if call.caller_turns < 2 or not (seen and seen.purpose):

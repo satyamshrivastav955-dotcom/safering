@@ -1,6 +1,6 @@
 [project]
 name = "safering"
-version = "0.4.0"
+version = "0.4.1"
 description = "Answers unknown calls, ends scams, and lets your family question the caller on a second live line."
 readme = "README.md"
 license = "MIT"
