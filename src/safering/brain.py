@@ -5,6 +5,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import AsyncGenerator
+from functools import lru_cache
 from typing import Any, Protocol
 
 import anthropic
@@ -55,6 +56,20 @@ _FIRST_PERSON = (
 )
 
 
+_QUESTION = re.compile(
+    r"(?:and |so |but |ok(?:ay)?,? |well,? )*(?:what|which|who|whose|where|when|why|how|is|are|am|was|were|do|"
+    r"does|did|can|could|will|would|has|have|had|should|may)\b",
+    re.IGNORECASE,
+)
+_HINDI_QUESTION = re.compile(
+    r"क्या|कौन|कहाँ|कहां|कब|क्यों|कैसे|कितन|किस|\b(?:kya|kaun|kahan?|kab|kyu\w*|kaise|kitn\w+|kis\w*)\b",
+    re.IGNORECASE,
+)
+_ABOUT_THE_CALLER = re.compile(
+    r"\b(?P<he>he|she)(?:'s| is| was)? (?:[\w']+ )?(?:call|work|phon|ring|want|tell|say|explain|from\b)|"
+    r"^(?:for )?(?P<his>his|her) (?:\w+ )?(?:name|number|badge|designation|department|branch|office)\b",
+    re.IGNORECASE,
+)
 _IRREGULAR = {"is": "are", "was": "were", "has": "have", "does": "do", "goes": "go"}
 _KEEP = {"always", "sometimes", "perhaps", "this"}
 
@@ -83,9 +98,30 @@ def _speak_to(rest: str, he: str, him: str, his: str) -> str:
     return re.sub(rf"\b(?:{he}|{him})\b", "you", rest, flags=re.IGNORECASE)
 
 
-def is_for_the_caller(text: str) -> bool:
-    """True for a plain "ask him" or "tell her", which needs no AI to understand."""
-    return bool(_PASS_ON.match(text.strip()) or _PASS_ON_HINDI.match(text.strip()))
+# How the household speaks of the person who was called. It would tell the caller who is asking.
+_RELATIVE = (
+    r"\b(?:(?:your|the) (?:\w+),? {owner}|(?:my|our|their|his|her) (?:mother|mom|mum|mummy|father|dad|papa|grandmother|grandma|"
+    r"grandfather|grandpa|aunt|aunty|uncle|parents?)(?:,? {owner})?)\b|"
+    r"(?:मेर[ीे]|हमार[ीे]) (?:माँ|मां|मम्मी|माताजी|पिताजी|पिता|पापा|दादी|दादा|नानी|नाना)(?: {owner})?(?!\S)"
+)
+
+
+@lru_cache
+def _relation(owner: str) -> re.Pattern[str]:
+    return re.compile(_RELATIVE.format(owner=re.escape(owner)), re.IGNORECASE)
+
+
+def hide_relation(call: Call, text: str, owner: str) -> str:
+    """Turn "my mother" into her name, so the caller doesn't learn who is asking."""
+    if call.consult and call.consult.person.role == "owner":
+        return text  # The owner's own mother is somebody else.
+    return _relation(owner).sub(owner, text)
+
+
+def is_for_the_caller(call: Call, text: str) -> bool:
+    """True for a plain "ask him" in the caller's language, which needs no AI to understand."""
+    plain = _PASS_ON_HINDI if call.language == "hi" else _PASS_ON
+    return bool(plain.match(text.strip()))
 
 
 def plain_question(call: Call, text: str) -> str:
@@ -95,18 +131,31 @@ def plain_question(call: Call, text: str) -> str:
         if match := _PASS_ON_HINDI.match(said):
             wish = "जानना" if match["ask"] else "बताना"
             return f"वे {wish} चाहते हैं कि {said[match.end() :]}।"
-        return f'वे जानना चाहते हैं: "{said}?"'
+        if _HINDI_QUESTION.search(said) or text.strip().endswith("?"):
+            return f'वे जानना चाहते हैं: "{said}?"'
+        return f'उन्होंने कहा: "{said}।"'
     match = _PASS_ON.match(said)
     if not match:
-        return f'They\'d like to ask: "{said}?"'
+        if _QUESTION.match(said) or text.strip().endswith("?"):
+            return f'They\'d like to ask: "{said}?"'
+        return f'They said: "{said}."'
     rest = said[match.end() :]
-    for pattern, replacement in _FIRST_PERSON:
-        rest = pattern.sub(replacement, rest)
     who = (match["who"] or "").lower()
+    # First "they", the caller, becomes "you". Only then "I", the person, becomes "they".
     if who == "him":
         rest = _speak_to(rest, "he", "him", "his")
     elif who == "her":
         rest = _speak_to(rest, "she", "her", "her")
+    elif who:
+        rest = _speak_to(rest, "they", "them", "their")
+    elif about := _ABOUT_THE_CALLER.search(rest):
+        # "Ask which branch he works in" can only mean the caller. "Ask how old she is" may not.
+        he = (about["he"] or about["his"]).lower()
+        rest = _speak_to(
+            rest, *(("he", "him", "his") if he in ("he", "his") else ("she", "her", "her"))
+        )
+    for pattern, replacement in _FIRST_PERSON:
+        rest = pattern.sub(replacement, rest)
     if match["to"]:
         return f"They'd like you to {rest}."
     if (match["verb"] or "ask").lower() == "tell":
@@ -142,12 +191,16 @@ class OfflineBrain:
 
     async def assess(self, call: Call) -> Assessment | None:
         said = [turn.text for turn in call.turns if turn.speaker == "caller"]
+        dodge = call.signals.get("evasive")
+        why = [
+            text for text in said[:2] if not (dodge and dodge.match in text.replace("\u2019", "'"))
+        ]
         name = next((m.group(1) for text in said if (m := self._NAME.search(text))), None)
         return Assessment(
             risk="low",
             reason="Offline mode uses the scam rules only.",
             caller_name=name,
-            purpose=said[min(1, len(said) - 1)][:90].rstrip(".!? ") if said else None,
+            purpose=why[-1][:90].rstrip(".!? ") if why else None,
             # Saying "I'm from the bank" is not suspicious until the caller wants something.
             ready=len(said) >= 2 and call.signals.keys() <= {"authority_claim"},
         )

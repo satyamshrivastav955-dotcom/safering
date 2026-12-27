@@ -1,15 +1,23 @@
 # SafeRing
 
 SafeRing answers calls from unknown numbers, so a scammer never gets to pressure the person they
-are after. Scam calls end before any phone rings. For everyone else, SafeRing puts the caller on
-hold and rings a second phone, where a person decides what happens.
+are after. When it recognises a scam, the call ends before any phone rings. Every other caller is
+put on hold while SafeRing rings a second phone, where a person decides what happens.
 
 What makes it different is that second call. If a caller seems suspicious, SafeRing rings a trusted
 family member instead of the person being called. They can say "ask him which bank he is calling
-from", hear the answer, and press 2 to end the call. It works on any phone, including a keypad phone,
-with no app.
+from", hear the answer, and end the call, while the phone of the person being called stays silent.
 
-It understands English, Hindi and Hinglish.
+They can do this in two ways:
+
+- **Any phone.** Speak, and press 1, 2 or 3. A keypad phone is enough.
+- **The family app.** It opens from a private link and can be installed on a phone. It rings, shows
+  what SafeRing noticed, and passes on what you type or say.
+
+A dashboard shows both phone lines at once, and why SafeRing decided what it did. SafeRing understands
+English, Hindi and Hinglish.
+
+![The family app: a suspicious caller on hold, questioning the caller, and the scam being ended](docs/family-app.png)
 
 ## Try it for free
 
@@ -20,8 +28,15 @@ uv sync
 uv run safering demo
 ```
 
-Open http://127.0.0.1:8000 and play "The bank officer who won't be checked". You can also be the
-caller yourself, and answer the second phone on the screen.
+Open http://127.0.0.1:8000 and choose one:
+
+- **Question a caller yourself.** You play Meera, whose mother is being called. Somebody is on hold.
+  Ask anything, then decide. Two of the four callers are genuine, and at the end you learn who it was
+  and what gave it away.
+- **Be the caller**, and try to talk your way past SafeRing.
+- **Watch a call** from start to finish.
+
+![The dashboard: the caller's line on the left, the family member's line on the right](docs/dashboard.png)
 
 If Windows reports missing modules, the folder path may be too long. Move the project to a short
 path such as `C:\code\safering`.
@@ -30,16 +45,10 @@ path such as `C:\code\safering`.
 
 ```mermaid
 flowchart LR
-  C[Unknown caller] <-->|Conversation Relay| S[SafeRing]
-  S -->|every sentence| R[Fixed scam rules]
-  S -->|transcript| A[AI model: talk and judge]
-  R --> D{Fixed decision code}
-  A --> D
-  D -->|scam| X[End the call]
-  D -->|no warning signs| O[Ring the owner]
-  D -->|suspicious| G[Ring the guardian]
-  O <-->|questions and answers| S
-  G <-->|questions and answers| S
+  C([Unknown caller]) <--> S[SafeRing]
+  S -->|scam| X([Call ended])
+  S <-->|no warning signs| O([Owner's phone])
+  S <-->|suspicious| G([Family member])
 ```
 
 1. Twilio Conversation Relay turns speech into text and reads out the replies, on both calls.
@@ -49,6 +58,8 @@ flowchart LR
 4. Fixed code decides. The AI can raise the risk, but it can't clear a scam the rules found.
 5. On the second call, 1 takes the call, 2 ends it and 3 takes a message. Anything else that is said
    is passed to the caller as a question. If the call is taken, both phones join a Twilio conference.
+6. If the family app is open, it rings together with the phone. Whichever answers first is used, and
+   the other stops ringing.
 
 SafeRing keeps listening while the caller is on hold. If they ask for a code at that point, both
 calls end and the person is told why.
@@ -56,7 +67,7 @@ calls end and the person is told why.
 ### Safety rules that no AI can change
 
 - The owner is never rung for a caller who already seems suspicious.
-- Taking a suspicious call needs a key press, because speech can be misheard.
+- Taking a suspicious call needs a key or a button, because speech can be misheard.
 - SafeRing never passes on anything that looks like a code or an account number, even if asked to.
 - The caller is never told the name of the person asking the questions.
 - SafeRing itself never asks a caller for a code, a password or an account, card or ID number. Every
@@ -72,19 +83,20 @@ rules and the AI's instructions. The other 48, half scams and half genuine, were
 
 | On the 48 calls kept aside | Fixed rules only | With the free AI |
 |---|---|---|
-| Scams recognised before the owner's phone rang | 8 of 24 | **19 of 24** |
+| Scams recognised before the owner's phone rang | 8 of 24 | **20 of 24** |
 | Scams never recognised | 14 of 24 | 2 of 24 |
 | Genuine callers treated as suspicious | 0 of 24 | 1 of 24 |
 | Genuine callers hung up on | 0 of 24 | 0 of 24 |
-| First word after the caller stops, typical | scripted | 0.26 s |
-| First word, slowest tenth | scripted | 0.58 s |
+| First word after the caller stops, typical | scripted | 0.31 s |
+| First word, slowest tenth | scripted | 0.73 s |
 
-With the free AI, five scams still rang the owner: three were caught while the owner was being asked,
+With the free AI, four scams still rang the owner: two were caught while the owner was being asked,
 and two were missed. The genuine caller was not cut off, but put to the guardian instead. The rules
 alone are not enough, so `safering serve` refuses to answer real calls without an AI model.
 
-Measured on December 27, 2026, with `qwen3-vl:4b-instruct` on a laptop with an RTX 4050 (6 GB). An
-earlier run gave the same results for every call. The time covers SafeRing only, without the phone network, speech recognition or voice. Claude has not
+Measured on December 27, 2026, with `qwen3-vl:4b-instruct` on a laptop with an RTX 4050 (6 GB), in one
+run. The version before this one recognised 19, so expect a call or two of difference between runs.
+The time covers SafeRing only, without the phone network, speech recognition or voice. Claude has not
 been measured. The raw results are in `evals/`.
 
 The same author wrote the calls and the rules, and no real recordings were used. Treat the numbers
@@ -132,12 +144,23 @@ short word such as "Okay" first, so the caller never hears dead air.
 Give out the Twilio number, or forward unanswered calls to it. Don't forward every call from the
 owner's phone: SafeRing could then no longer ring it.
 
+**Family app.** Copy its link from the dashboard and send it only to the person you trust: whoever has
+the link can question callers. To replace the link, delete `data/family-key` and restart.
+
+**Practice for everyone.** With `PUBLIC_PRACTICE=true`, anyone can open `/practice` or ring the number
+and question a practice caller, without seeing anything about real calls. At most six people can
+practise at once, 150 times a day.
+
 ## Privacy
 
 - Callers are told that the assistant is automated and that the call is transcribed.
 - Real calls are saved as plain files in the `data` folder on your own computer, so a restart loses
   nothing. They are deleted after 30 days (`KEEP_CALLS_DAYS`), and you can delete any call from the
   dashboard. Demo calls are never saved.
+- The family app shows suspicious calls only. Ordinary calls stay private.
+- In practice calls, the real owner's name is never used and the paid AI is never called.
+- If you speak your questions in the family app, your browser turns the speech into text. Some
+  browsers send the sound to their maker for this.
 - Twilio requests must be signed, and each phone line needs its own secret token.
 - At most three calls are answered at once, 10 a day from one number and 100 a day in total
   (`MAX_CALLS_PER_DAY`), which limits cost if someone floods the number. A caller who says nothing is
@@ -146,6 +169,9 @@ owner's phone: SafeRing could then no longer ring it.
 ## Limits
 
 - It has been tested with a pretend Twilio, not yet with real calls. Claude has not been measured.
+- Installing the family app, its alerts and speaking to it have not been tried on a real phone yet.
+- The family app alerts you while it is open or in the background. It can't wake a closed app, so the
+  phone rings as well.
 - The rules cover English, Hindi and Hinglish phrases only.
 - One graphics card handles one job at a time, so several calls at once are answered more slowly with
   the free AI.

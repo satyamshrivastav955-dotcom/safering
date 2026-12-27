@@ -1,0 +1,149 @@
+/* The family app. Made for one hand on a phone first, then for a laptop. */
+html, body { height: 100%; }
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+main > section { flex: 1 0 auto; width: 100%; }
+main > .live { flex-shrink: 1; min-height: 0; }
+h1:focus { outline: none; }
+
+.bar { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 1rem; }
+.bar img { border-radius: 7px; }
+.bar strong { font: 600 1.125rem/1 var(--display); }
+.bar .note { flex: 1; }
+.square { width: 2.75rem; padding: 0; flex: none; }
+.big { min-height: 3.25rem; padding-inline: 1.6rem; font-size: 1.0625rem; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+.row:not(:has(> :not([hidden]))) { display: none; }
+#problem { margin: 0 1rem 0.5rem; }
+
+/* Landing */
+.landing { display: grid; align-content: safe center; gap: 2.5rem; padding: 1.5rem 1.25rem 3rem; max-width: 42rem; margin: 0 auto; }
+.pitch { display: grid; gap: 1.25rem; }
+.pitch h1 { font-size: clamp(2.4rem, 9vw, 4.4rem); line-height: 1.02; letter-spacing: -0.015em; }
+.pitch > p:not(.note) { max-width: 33rem; font-size: 1.125rem; }
+.pitch .note { max-width: 33rem; }
+.pitch p { text-wrap: pretty; }
+.landing figure { display: grid; gap: 1rem; margin: 0; padding: 1.75rem 1.25rem 1.25rem; border-radius: 16px; background: var(--panel); }
+.landing figcaption { text-align: center; text-wrap: balance; }
+
+/* Home */
+.home { display: grid; align-content: start; gap: 1.75rem; max-width: 40rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+.status { display: grid; gap: 0.6rem; }
+.status h1 { font-size: clamp(2rem, 8vw, 2.75rem); line-height: 1.08; }
+.status p { color: var(--muted); }
+.home h2 { margin-bottom: 0.5rem; font-size: 1.125rem; }
+.card-link { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.1rem; border-radius: var(--radius); background: var(--voice-soft); color: var(--ink); text-decoration: none; }
+.card-link:hover strong { text-decoration: underline; }
+.card-link .note, .calls .note { display: block; }
+.card-link .icon { color: var(--voice); }
+.calls li + li { border-top: 1px solid var(--line); }
+.calls button { justify-content: flex-start; width: 100%; padding: 0.8rem 0; border-radius: 0; font-weight: 400; text-align: left; }
+.calls button > span { flex: 1; min-width: 0; }
+.calls strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* What was said */
+.talk { display: flex; flex-direction: column; gap: 0.9rem; }
+.talk li { display: grid; gap: 0.15rem; max-width: min(88%, 34rem); }
+.talk .new { animation: arrive 0.25s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.talk .name { color: var(--muted); font-size: 0.8125rem; }
+.talk p { overflow-wrap: anywhere; }
+.talk .safering p { padding: 0.6rem 0.9rem; border-radius: 4px 14px 14px; background: var(--voice-soft); }
+.talk .caller p { font: 600 1.25rem/1.35 var(--display); }
+.talk .you { align-self: flex-end; justify-items: end; }
+.talk .you p { padding: 0.6rem 0.9rem; border-radius: 14px 14px 4px; background: var(--ink); color: var(--page); }
+.talk .asked { color: var(--voice); font-size: 0.8125rem; text-align: right; }
+.talk .waiting { color: var(--muted); }
+.talk .waiting p::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(1) infinite; }
+@keyframes dots { 0% { content: "."; } 33% { content: ".."; } 66% { content: "..."; } }
+
+/* SafeRing goes first */
+.screening { display: flex; flex-direction: column; gap: 0.75rem; max-width: 40rem; margin: 0 auto; padding: 1.25rem; }
+.screening h1 { font-size: 1.75rem; line-height: 1.15; }
+.screening .talk { flex: 1; padding-block: 1rem; }
+.screening button { align-self: center; }
+
+/* Ringing takes over the whole screen */
+body.ringing-now { background: var(--suspicious-fill); color: var(--on-amber); color-scheme: light; }
+.ringing-now .note { color: inherit; }
+.ringing { display: grid; align-content: safe center; justify-items: center; gap: 1.1rem; padding: 1.5rem; text-align: center; }
+.ringing h1 { max-width: 14ch; font-size: clamp(2.5rem, 11vw, 4.5rem); line-height: 1.02; }
+.ringing p { max-width: 26rem; font-size: 1.125rem; }
+.ringing ul { display: grid; gap: 0.35rem; font-weight: 600; }
+.pulse { width: 4.5rem; height: 4.5rem; margin-bottom: 2rem; border-radius: 50%; background: var(--on-amber); animation: pulse 1.5s ease-out infinite; }
+@media (max-height: 700px) { .pulse { --spread: 1.75rem; width: 3.5rem; height: 3.5rem; margin-block: 1.5rem 1rem; } }
+@keyframes pulse { from { box-shadow: 0 0 0 0 rgb(26 20 5 / 0.45); } to { box-shadow: 0 0 0 var(--spread, 3rem) rgb(26 20 5 / 0); } }
+.pulse { display: grid; place-items: center; color: var(--suspicious-fill); }
+.pulse .icon { width: 2rem; height: 2rem; }
+.answer { display: grid; justify-items: center; gap: 0.5rem; width: min(100%, 20rem); margin-top: 1rem; }
+/* Always within reach, also when a small phone has to scroll. */
+.answer { position: sticky; bottom: 0; padding-block: 0.5rem; background: var(--suspicious-fill); }
+.answer .big { width: 100%; background: var(--on-amber); }
+.answer .bare { font-weight: 400; text-decoration: underline; text-underline-offset: 3px; }
+.ringing-now :focus-visible { outline-color: var(--on-amber); }
+
+/* Questioning the caller */
+.live { display: flex; flex-direction: column; }
+.overview { padding: 0.25rem 1rem 0.5rem; }
+.overview .lines { max-width: 24rem; margin: 0 auto; }
+.noticed { display: none; }
+.conversation { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-radius: 18px 18px 0 0; }
+.conversation .talk { flex: 1; min-height: 9rem; padding: 1.25rem; overflow-y: auto; overscroll-behavior: contain; }
+.controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.7rem; padding: 0.75rem 1rem 1rem; border-top: 1px solid var(--line); }
+.chips { display: flex; gap: 0.5rem; margin-inline: -1rem; padding-inline: 1rem; overflow-x: auto; scrollbar-width: none; }
+.chips button { flex: none; min-height: 2.5rem; padding: 0.35rem 0.95rem; border-radius: 2rem; border-color: transparent; background: var(--voice-soft); color: var(--voice); font-weight: 600; white-space: nowrap; }
+.chips button:hover { border-color: var(--voice); background: var(--voice-soft); }
+#ask { display: flex; gap: 0.5rem; }
+#mic[aria-pressed="true"] { border-color: var(--scam-fill); background: var(--scam-fill); color: #fff; }
+.decide { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 0.5rem; }
+.decide button { min-height: 3.25rem; padding-inline: 0.5rem; line-height: 1.15; }
+.end { background: var(--scam-fill); }
+.end:hover { background: color-mix(in srgb, var(--scam-fill) 86%, #000); }
+.signs { display: grid; gap: 0.9rem; }
+.signs li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.6rem; }
+.signs .icon { margin-top: 0.12rem; }
+.signs .note { grid-column: 2; }
+
+/* What happened */
+.result { display: grid; align-content: start; gap: 0; }
+.verdict-panel { display: grid; gap: 0.9rem; padding: clamp(2rem, 8vh, 5rem) max(1.25rem, 50vw - 21rem) 1.75rem; color: #fff; background: var(--safe-fill); }
+.verdict-panel.wrong { background: var(--scam-fill); }
+.verdict-panel.safe-choice { background: var(--suspicious-fill); color: var(--on-amber); }
+.verdict-panel h1 { font-size: clamp(2.5rem, 10vw, 4rem); line-height: 1.02; letter-spacing: -0.01em; }
+.verdict-panel p { max-width: 34rem; font-size: 1.125rem; }
+#facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0 clamp(1.25rem, 6vw, 3rem); margin-top: 0.75rem; }
+#facts div { display: grid; align-content: start; }
+#facts dt { order: 2; max-width: 8rem; font-size: 0.875rem; line-height: 1.3; }
+#facts dd { font: 600 1.625rem/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.debrief { display: grid; gap: 1.75rem; width: min(100%, 44.5rem); margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
+.debrief h2 { margin-bottom: 0.5rem; font-size: 1.25rem; }
+.ticks { display: grid; gap: 0.55rem; }
+.ticks li { display: grid; grid-template-columns: auto 1fr; gap: 0.6rem; }
+.ticks .icon { margin-top: 0.12rem; }
+.quotes { display: grid; gap: 0.35rem; }
+summary { padding-block: 0.6rem; font-weight: 600; cursor: pointer; }
+details .talk { padding-block: 0.75rem; }
+
+@media (min-width: 60rem) {
+  .landing { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: safe center; max-width: 74rem; gap: 4rem; padding-inline: 2.5rem; }
+  .landing figure { padding: 2.75rem 2rem 1.75rem; }
+  .live { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: 1.5rem; width: 100%; max-width: 76rem; margin: 0 auto; padding: 0.5rem 1.5rem 1.5rem; }
+  .overview { display: grid; grid-auto-rows: max-content; gap: 2rem; padding: 1rem 0; overflow-y: auto; }
+  .noticed { display: grid; gap: 0.9rem; }
+  .noticed h2 { font-size: 1.125rem; }
+  .conversation { border-radius: 18px; overflow: hidden; }
+  .conversation .talk { padding: 1.75rem; }
+  .controls { padding: 1rem 1.25rem 1.25rem; }
+  .chips { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
+}
+@media (max-width: 22.5rem) { .decide .icon { display: none; } }
+/* A short screen, for example with the keyboard open: keep the conversation visible. */
+@media (max-height: 38rem) and (max-width: 59.99rem) {
+  .overview { display: none; }
+  .decide button { min-height: 2.75rem; }
+}

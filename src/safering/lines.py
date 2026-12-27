@@ -34,6 +34,13 @@ LINES: dict[Language, dict[str, str]] = {
         "brief_suspicious": "Hello {person}, SafeRing here. A suspicious caller wants to reach "
         "{owner}, and I have them on hold. {history}{signs}. Tell me what to ask them. "
         "Or press 2 to end the call, or 1 to speak to them yourself.",
+        # The same, for someone who answered on the screen of the family app
+        "brief_screen": "Hello {person}. A suspicious caller wants to reach {owner}, and I have "
+        "them on hold. {history}{signs}. What should I ask them?",
+        "choose_screen": "What should I ask them? You can also end the call or take a message.",
+        "press_one_screen": "This caller looks suspicious. If you want to speak to them anyway, "
+        "use the button to take the call.",
+        "no_answer_yet_screen": "They haven't answered. You can ask something else, or end the call.",
         "asking": "Passing that on now.",
         "choose": "Press 1 to take the call, press 2 to end it, or tell me what to ask them.",
         "answer": 'They said: "{text}"',
@@ -75,6 +82,11 @@ LINES: dict[Language, dict[str, str]] = {
         "brief_suspicious": "नमस्ते {person}, मैं SafeRing हूँ। एक संदिग्ध कॉलर {owner} से बात "
         "करना चाहता है, और मैंने उसे होल्ड पर रखा है। {history}{signs}। बताइए कि उससे क्या पूछूँ। "
         "या कॉल बंद करने के लिए 2 दबाइए, या ख़ुद बात करने के लिए 1।",
+        "brief_screen": "नमस्ते {person}। एक संदिग्ध कॉलर {owner} से बात करना चाहता है, और मैंने उसे "
+        "होल्ड पर रखा है। {history}{signs}। मैं उससे क्या पूछूँ?",
+        "choose_screen": "मैं उनसे क्या पूछूँ? आप कॉल बंद भी कर सकते हैं या संदेश ले सकते हैं।",
+        "press_one_screen": "यह कॉलर संदिग्ध लग रहा है। फिर भी बात करनी हो तो कॉल लेने वाला बटन दबाइए।",
+        "no_answer_yet_screen": "उन्होंने अभी जवाब नहीं दिया। आप कुछ और पूछ सकते हैं, या कॉल बंद कर सकते हैं।",
         "asking": "मैं अभी उनसे बात करता हूँ।",
         "choose": "बात करने के लिए 1 दबाइए, कॉल बंद करने के लिए 2, या बताइए कि क्या पूछूँ।",
         "answer": 'उन्होंने कहा: "{text}"',
@@ -162,5 +174,8 @@ def line(key: str, language: Language, **values: str) -> str:
 
 def describe_signs(signal_ids: list[str], language: Language, most: int = 3) -> str:
     said = [SIGNS[language][signal_id] for signal_id in signal_ids[:most]]
-    text = ", ".join(said) or UNSURE_SIGN[language]
+    text = said[-1] if said else UNSURE_SIGN[language]
+    if len(said) > 1:
+        # Each sign is a sentence of its own, so the last one needs a comma too.
+        text = f"{', '.join(said[:-1])}{', and' if language == 'en' else ' और'} {text}"
     return text[0].upper() + text[1:]

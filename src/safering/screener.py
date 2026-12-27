@@ -13,7 +13,7 @@ from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from typing import Literal, Protocol
 
-from .brain import Brain, plain_question
+from .brain import Brain, hide_relation, plain_question
 from .calls import Call, CallStore, Consult, Outcome, Person
 from .lines import ABOUT, ACKS, SOMEONE, Language, describe_signs, detect_language, line
 from .risk import Verdict, asks_for_private_details, find_signals, shares_a_secret
@@ -276,14 +276,14 @@ class Screener:
         if consult.call_sid and consult.result == "no_answer":
             await self.dialer.drop(consult.call_sid)
 
-    def brief(self, call: Call, person: Person) -> str:
+    def brief(self, call: Call, person: Person, on_screen: bool = False) -> str:
         """What the person hears first. It is a fixed text, so it says only what was found."""
         assessment, language = call.assessment, person.language
         who = (assessment and assessment.caller_name) or SOMEONE[language]
         purpose = (assessment and assessment.purpose) or ""
         suspicious = call.verdict is Verdict.SUSPICIOUS
         return line(
-            "brief_suspicious" if suspicious else "brief_safe",
+            ("brief_screen" if on_screen else "brief_suspicious") if suspicious else "brief_safe",
             language,
             person=person.name,
             owner=self.owner.name,
@@ -307,7 +307,8 @@ class Screener:
                 consult.active.set()
                 if consult.call_sid:  # their phone doesn't need to ring any more
                     self._run(self.dialer.drop(consult.call_sid))
-            call.add_turn("agent", self.brief(call, consult.person), side="person")
+            brief = self.brief(call, consult.person, on_screen=via == "app")
+            call.add_turn("agent", brief, side="person")
 
     async def person_says(self, call: Call, text: str) -> AsyncGenerator[str]:
         """Handle speech on the second call and stream what to say back to that person."""
@@ -331,6 +332,7 @@ class Screener:
             # The caller must not learn who is asking, whatever the AI model wrote.
             name = re.escape(consult.person.name)
             question = re.sub(rf"(?<!\w){name}(?!\w)", "someone", question, flags=re.IGNORECASE)
+            question = hide_relation(call, question, self.owner.name)
 
         if choice == "secret" or (choice == "ask" and shares_a_secret(question)):
             reply = line("no_codes", language)
@@ -339,10 +341,10 @@ class Screener:
             reply = line("asking", language)
             call.tell_caller(question, relayed=True)
         elif choice == "unclear":
-            reply = line("choose", language)
+            reply = line(f"choose{_shown(consult)}", language)
         elif choice == "connect" and call.verdict is Verdict.SUSPICIOUS:
             # Speech can be misheard. Taking a suspicious call needs a deliberate key press.
-            reply = line("press_one", language)
+            reply = line(f"press_one{_shown(consult)}", language)
         else:
             yield self._decide(call, choice)
             return
@@ -402,7 +404,7 @@ class Screener:
             waiting = consult.asked and not consult.answered and not consult.reminded
             if waiting and consult.state == "live":
                 consult.reminded = True
-                call.tell_person(line("no_answer_yet", consult.person.language))
+                call.tell_person(line(f"no_answer_yet{_shown(consult)}", consult.person.language))
             return False
         if asked_before:
             call.outbox.put_nowait(self._close(call, Outcome.NO_REPLY))
@@ -447,6 +449,11 @@ class Screener:
         task = asyncio.create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+
+
+def _shown(consult: Consult) -> str:
+    """The family app has buttons, so its lines don't mention keys."""
+    return "_screen" if consult.via == "app" else ""
 
 
 def turns_needed(call: Call) -> int:

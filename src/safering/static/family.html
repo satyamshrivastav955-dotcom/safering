@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>SafeRing</title>
+  <meta name="description" content="Question a suspicious caller before they reach someone you love.">
+  <meta name="theme-color" content="#eceff3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/theme.css">
+  <link rel="stylesheet" href="/static/family.css">
+</head>
+<body>
+  <header class="bar">
+    <button id="back" class="bare square" aria-label="Back" hidden></button>
+    <img src="/static/icon.svg" alt="" width="28" height="28">
+    <strong>SafeRing</strong>
+    <span id="kind" class="note"></span>
+    <button id="sound" class="bare square" aria-pressed="true"></button>
+  </header>
+  <p id="problem" class="problem" role="alert" hidden></p>
+
+  <main>
+    <!-- Practice: the first thing a visitor sees -->
+    <section id="landing" class="landing" hidden>
+      <div class="pitch">
+        <h1 tabindex="-1">A stranger wants to talk to your mother.</h1>
+        <p>SafeRing answered instead, and the caller is on hold. You’re her daughter, Meera. Ask
+          anything you like, listen to the answers, then decide: take the call or end it.</p>
+        <div class="row">
+          <button id="begin" class="big"></button>
+          <a id="to-home" href="/family" hidden>Open the family app</a>
+        </div>
+        <p class="note">The caller is played by the computer, and some callers are genuine. No phone
+          or sign-up needed. It takes about a minute.</p>
+      </div>
+      <figure>
+        <svg id="landing-lines"></svg>
+        <figcaption class="note">You and the caller only ever talk through SafeRing. Asha’s phone
+          stays silent the whole time.</figcaption>
+      </figure>
+    </section>
+
+    <!-- The family app: nothing is happening -->
+    <section id="home" class="home" hidden>
+      <div class="status">
+        <h1 id="home-title" tabindex="-1"></h1>
+        <p id="home-text"></p>
+      </div>
+      <div class="row" id="setup">
+        <button id="install" class="quiet" hidden>Install on this phone</button>
+        <button id="notify" class="quiet" hidden>Turn on alerts</button>
+      </div>
+      <a class="card-link" href="/practice">
+        <span><strong>Practise with a pretend caller</strong>
+          <span class="note">Learn what to ask before it happens for real</span></span>
+      </a>
+      <section>
+        <h2>Suspicious calls</h2>
+        <p id="no-calls" class="note">None so far. Ordinary calls are private and never shown here.</p>
+        <ol id="calls" class="calls"></ol>
+      </section>
+    </section>
+
+    <!-- SafeRing talks to the caller first -->
+    <section id="screening" class="screening" hidden>
+      <h1 tabindex="-1">SafeRing is talking to the caller</h1>
+      <p class="note">Asha’s phone hasn’t rung.</p>
+      <ol id="first-words" class="talk"></ol>
+      <button id="skip" class="quiet">Skip to your call</button>
+    </section>
+
+    <!-- The person's phone rings -->
+    <section id="ringing" class="ringing" hidden>
+      <div class="pulse" aria-hidden="true"></div>
+      <h1 id="ringing-title" tabindex="-1">Suspicious caller on hold</h1>
+      <p id="ringing-text"></p>
+      <ul id="ringing-signs"></ul>
+      <div class="answer">
+        <button id="answer" class="big"></button>
+        <button id="ignore" class="bare">Not now, take a message</button>
+      </div>
+    </section>
+
+    <!-- Questioning the caller -->
+    <section id="live" class="live" hidden>
+      <h1 class="sr-only" tabindex="-1">Question the caller</h1>
+      <div class="overview">
+        <svg id="live-lines"></svg>
+        <section class="noticed">
+          <h2>What SafeRing noticed</h2>
+          <ul id="signs" class="signs"></ul>
+        </section>
+      </div>
+      <div class="conversation">
+        <ol id="talk" class="talk" role="log" aria-label="Conversation" tabindex="0"></ol>
+        <div class="controls">
+          <div id="chips" class="chips" role="group" aria-label="Ready-made questions"></div>
+          <form id="ask">
+            <label for="question" class="sr-only">Your question to the caller</label>
+            <input id="question" maxlength="1000" autocomplete="off" enterkeyhint="send" placeholder="Ask the caller anything">
+            <button type="button" id="mic" class="quiet square" aria-label="Speak your question" hidden></button>
+            <button id="send" class="square" aria-label="Ask"></button>
+          </form>
+          <div class="decide">
+            <button id="end" class="end"></button>
+            <button id="message" class="quiet"></button>
+            <button id="take" class="quiet"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- What happened -->
+    <section id="result" class="result" hidden>
+      <div class="verdict-panel" id="verdict-panel">
+        <h1 id="result-title" tabindex="-1"></h1>
+        <p id="result-text"></p>
+        <dl id="facts"></dl>
+      </div>
+      <div class="debrief">
+        <section id="truth-block">
+          <h2 id="truth-title"></h2>
+          <p id="truth"></p>
+        </section>
+        <section id="tells-block">
+          <h2 id="tells-title"></h2>
+          <ul id="tells" class="ticks"></ul>
+        </section>
+        <section id="missed-block">
+          <h2>Next time, also try</h2>
+          <ul id="missed" class="quotes"></ul>
+        </section>
+        <details>
+          <summary>Read the whole call</summary>
+          <ol id="whole-call" class="talk"></ol>
+        </details>
+        <div class="row">
+          <button id="next" class="big"></button>
+          <button id="done" class="quiet">Done</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <p id="announce" class="sr-only" aria-live="polite"></p>
+  <script src="/static/family.js" type="module"></script>
+</body>
+</html>

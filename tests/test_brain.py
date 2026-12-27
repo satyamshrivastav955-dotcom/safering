@@ -11,6 +11,7 @@ import pytest
 from safering.brain import ClaudeBrain, OfflineBrain, plain_question
 from safering.calls import Call
 from safering.lines import line
+from safering.risk import find_signals
 
 FALLBACK_LINE = line("missed", "en")
 
@@ -219,6 +220,14 @@ def test_what_the_household_says_never_reaches_the_scam_check():
             "They'd like you to know that they will be home at six.",
         ),
         ("Please tell her to call back", "They'd like you to call back."),
+        ("Ask which branch he works in", "They'd like to know which branch you work in."),
+        ("Ask why he can't tell me", "They'd like to know why you can't tell them."),
+        ("Ask what he wants", "They'd like to know what you want."),
+        ("Ask where she's calling from", "They'd like to know where you are calling from."),
+        ("Ask his name", "They'd like to know your name."),
+        ("Ask how old she is", "They'd like to know how old she is."),
+        ("She has no card", 'They said: "She has no card."'),
+        ("She has no card?", 'They\'d like to ask: "She has no card?"'),
     ],
 )
 def test_questions_are_passed_on_without_ai(said, passed_on):
@@ -245,9 +254,29 @@ def test_requests_tokens_and_failures_are_counted():
         ("उनसे पूछिए कि वे किस शाखा से हैं", "वे जानना चाहते हैं कि वे किस शाखा से हैं।"),
         ("Unse poocho ki parcel kisne bheja", "वे जानना चाहते हैं कि parcel kisne bheja।"),
         ("कौन सी शाखा?", 'वे जानना चाहते हैं: "कौन सी शाखा?"'),
+        ("वो घर पर नहीं हैं", 'उन्होंने कहा: "वो घर पर नहीं हैं।"'),
     ],
 )
 def test_hindi_questions_are_passed_on_without_ai(said, passed_on):
     call = new_call()
     call.language = "hi"
     assert plain_question(call, said) == passed_on
+
+
+def test_refusing_to_explain_is_not_taken_for_the_reason_of_the_call():
+    async def purpose(*said):
+        call = Call(caller="+911234567890", source="demo")
+        for text in said:
+            call.add_turn("caller", text)
+            call.add_signals(find_signals(text))
+        return (await OfflineBrain().assess(call)).purpose
+
+    async def check():
+        dodged = "I\u2019m sorry, I can\u2019t discuss that with a machine."
+        assert await purpose("Good evening, I'm calling from the bank.", dodged) == (
+            "Good evening, I'm calling from the bank"
+        )
+        assert await purpose(dodged) is None
+        assert await purpose("Hello, this is Priya.", "It's about Tuesday.") == "It's about Tuesday"
+
+    asyncio.run(check())

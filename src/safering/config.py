@@ -54,6 +54,8 @@ class Settings:
     max_calls_per_number: int = 10
     # How long the caller may be silent before being asked, and then before being cut off.
     caller_silence: float = 8
+    # Lets anyone who calls the number, or opens /practice, question a pretend caller.
+    public_practice: bool = False
     # Where real calls are kept, and for how long.
     data_dir: str = "data"
     keep_days: int = 30
@@ -87,6 +89,8 @@ class Settings:
             dashboard_password=os.getenv("DASHBOARD_PASSWORD", ""),
             language=os.getenv("CALL_LANGUAGE", cls.language),
             max_calls_per_day=_whole_number("MAX_CALLS_PER_DAY", cls.max_calls_per_day),
+            public_practice=os.getenv("PUBLIC_PRACTICE", "").strip().lower()
+            in ("1", "true", "yes", "on"),
             data_dir=os.getenv("SAFERING_DATA") or cls.data_dir,
             keep_days=_whole_number("KEEP_CALLS_DAYS", cls.keep_days),
         )

@@ -269,6 +269,27 @@ def test_the_caller_is_not_told_who_is_asking(said, written, passed_on):
     assert asyncio.run(go()).line == passed_on
 
 
+def test_an_earlier_question_is_never_passed_on_again_by_mistake():
+    async def go():
+        copied = "They'd like to know which shop."
+        brain, _ = brain_with(rows(json.dumps({"action": "ask", "line": copied})))
+        call = new_call()
+        call.add_turn("agent", copied, relayed=True)
+        return await brain.interpret(call, "My mother never ordered anything.")
+
+    assert asyncio.run(go()).line == 'They said: "Asha never ordered anything."'
+
+
+def test_a_question_in_another_language_is_translated():
+    async def go():
+        brain, _ = brain_with(
+            rows(json.dumps({"action": "ask", "line": "They'd like to know which bank it is."}))
+        )
+        return await brain.interpret(new_call(), "Unse poocho kaun sa bank hai")
+
+    assert asyncio.run(go()).line == "They'd like to know which bank it is."
+
+
 def test_a_plain_ask_him_needs_no_model():
     async def go():
         brain, requests = brain_with()

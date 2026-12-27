@@ -1,1 +1,1 @@
-__version__ = "0.1.0"
+"""SafeRing answers unknown calls and lets the family question the caller."""

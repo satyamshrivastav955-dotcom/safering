@@ -1,0 +1,128 @@
+/* Shared by the dashboard and the family app.
+   Blue is SafeRing speaking or acting. Green, amber and red only ever mean risk. */
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#eceff3, #0b0e13);
+  --panel: light-dark(#ffffff, #141920);
+  --sunken: light-dark(#e6eaf0, #1d242d);
+  --ink: light-dark(#10151c, #eef2f6);
+  --muted: light-dark(#55606d, #98a4b2);
+  --line: light-dark(#d3dae2, #29323d);
+  --voice: light-dark(#1c43c8, #9db2ff);
+  --voice-fill: light-dark(#1c43c8, #3458dd);
+  --voice-soft: light-dark(#e4eaff, #1b2545);
+  --safe: light-dark(#13693a, #5ccc8d);
+  --suspicious: light-dark(#875000, #f5b73f);
+  --scam: light-dark(#b3211a, #ff8a80);
+  --safe-fill: #13693a;
+  --suspicious-fill: #ffc043;
+  --scam-fill: #b3211a;
+  --on-amber: #1a1405;
+  --radius: 10px;
+  --display: Bahnschrift, "DIN Alternate", "Segoe UI Variable Display", Roboto, system-ui, sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 16px/1.5 var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+a { color: var(--voice); text-underline-offset: 3px; }
+.note { color: var(--muted); font-size: 0.875rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.safe > .icon { color: var(--safe); }
+.suspicious > .icon { color: var(--suspicious); }
+.scam > .icon { color: var(--scam); }
+
+button, .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--voice-fill);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+button:hover, .button:hover { background: color-mix(in srgb, var(--voice-fill) 86%, #000); }
+button:disabled { opacity: 0.5; cursor: default; }
+.quiet { border-color: var(--line); background: var(--panel); color: var(--ink); }
+.quiet:hover { border-color: var(--muted); background: var(--panel); }
+.bare { padding: 0; background: none; color: inherit; }
+.bare:hover { background: none; }
+:focus-visible { outline: 3px solid var(--voice); outline-offset: 2px; }
+input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+::placeholder { color: var(--muted); opacity: 1; }
+mark { padding: 0 0.15em; border-radius: 3px; background: var(--suspicious-fill); color: var(--on-amber); }
+mark.hard { background: var(--scam-fill); color: #fff; }
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font: 600 0.875rem/1 var(--display);
+}
+.problem { padding: 0.7rem 1rem; border-radius: var(--radius); background: var(--scam-fill); color: #fff; }
+
+/* The lines: who is connected to whom, and whose phone was left in peace. */
+.lines { display: block; width: 100%; height: auto; max-height: 14rem; font-family: var(--text); }
+.lines .wire { fill: none; stroke: var(--line); stroke-width: 3; stroke-linecap: round; }
+.lines .wire.open { stroke: var(--ink); }
+.lines .wire.cut { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 1 6; }
+.lines .spark { fill: none; stroke: var(--voice); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 14 400; stroke-dashoffset: 14; opacity: 0; }
+.lines .spark.go { animation: travel 0.9s ease-in-out infinite; opacity: 1; }
+@keyframes travel { from { stroke-dashoffset: 14; } to { stroke-dashoffset: -130; } }
+.lines .node { fill: var(--panel); stroke: var(--muted); stroke-width: 2.5; }
+.lines .node.on { stroke: var(--ink); }
+.lines .node.safering { fill: var(--voice-fill); stroke: var(--voice-fill); }
+.lines .node.suspicious { fill: var(--suspicious-fill); stroke: var(--suspicious-fill); }
+.lines .node.scam { fill: var(--scam-fill); stroke: var(--scam-fill); }
+.lines .node.safe { fill: var(--safe-fill); stroke: var(--safe-fill); }
+.lines .glyph { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lines .glyph.light { stroke: #fff; }
+.lines .glyph.dark { stroke: var(--on-amber); }
+.lines .glyph.dim { stroke: var(--muted); }
+.lines text { fill: var(--ink); font-size: 12.5px; font-weight: 600; text-anchor: middle; }
+.lines text.state { fill: var(--muted); font-size: 11.5px; font-weight: 400; }
+.lines text.beside { text-anchor: start; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

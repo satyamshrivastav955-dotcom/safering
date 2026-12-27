@@ -7,7 +7,7 @@ from safering.__main__ import run_scenario
 from safering.app import make_screener
 from safering.calls import MAX_CALLS_KEPT, Assessment, Call, CallStore, Outcome, Person, Wish
 from safering.config import Settings
-from safering.lines import LINES, SIGNS, detect_language, line
+from safering.lines import LINES, SIGNS, describe_signs, detect_language, line
 from safering.risk import RULES, Verdict
 from safering.scenarios import SCENARIOS
 from safering.screener import MAX_CALLER_TURNS, CallEnded, DialError, Screener, quick_choice
@@ -393,3 +393,13 @@ def test_the_first_demo_call_shows_the_guardian_questioning_the_caller():
         "They'd like you to know that they will call the bank themselves.",
     ]
     assert call.outcome is Outcome.SCAM_BLOCKED
+
+
+def test_signs_read_as_one_sentence():
+    signs = ["authority_claim", "evasive", "urgency"]
+    assert describe_signs(signs, "en") == (
+        "They say they are from a bank or a government office, they won't say who they are or "
+        "why they are calling, and they are pushing for a quick decision"
+    )
+    assert " और " in describe_signs(signs[:2], "hi")
+    assert "," not in describe_signs(signs[1:2], "en")

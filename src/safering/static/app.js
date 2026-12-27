@@ -1,31 +1,19 @@
-// What callers say is untrusted, so everything is written with textContent, never as HTML.
-const $ = (id) => document.getElementById(id);
+import {
+  $, OUTCOMES, VERDICTS, drawLines, element, icon, length, marked, pause, percent, plural, request,
+  run as running, seconds, send, shape, when,
+} from "./ui.js";
+
 const AI_NAMES = {
   offline: "rules only, no AI",
   local: "free AI on this computer",
   claude: "Claude",
-};
-const VERDICTS = {
-  unknown: "Checking",
-  safe: "No warning signs",
-  suspicious: "Suspicious",
-  scam: "Scam",
-};
-const OUTCOMES = {
-  scam_blocked: "Ended by SafeRing",
-  connected: "Put through",
-  message_taken: "Message taken",
-  declined: "Declined",
-  ended_by_owner: "Ended from here",
-  caller_left: "Caller hung up",
-  failed: "Connection failed",
 };
 const RESULTS = {
   connect: "Took the call",
   decline: "Ended the call",
   message: "Asked for a message",
   no_answer: "Didn't answer",
-  over: "Told why the call ended",
+  over: "Told why it ended",
 };
 const SUSPICIOUS_AT = 0.35;
 const SCAM_AT = 0.6;
@@ -37,21 +25,6 @@ let playing = 0;
 let drawn = { call: null, turns: 0, signals: 0 };
 
 // Talking to the server
-
-async function send(path, body = {}) {
-  const response = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-SafeRing": "1" },
-    body: JSON.stringify(body),
-  });
-  const result = await response.json();
-  if (!response.ok) {
-    throw new Error(typeof result.detail === "string" ? result.detail : "That didn't work.");
-  }
-  return result;
-}
-
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // One request is always waiting for the next change, so updates arrive as they happen.
 let waiting = null;
@@ -70,12 +43,7 @@ async function follow() {
     fresh = false;
     waiting = new AbortController();
     try {
-      const response = await fetch(`/api/state?${query}`, {
-        cache: "no-store",
-        signal: waiting.signal,
-      });
-      if (!response.ok) throw new Error();
-      take(await response.json());
+      take(await request(`/api/state?${query}`, { signal: waiting.signal }));
       await pause(50);
     } catch (error) {
       if (error.name === "AbortError") continue;
@@ -106,45 +74,13 @@ function report(error) {
   $("problem").hidden = !error;
 }
 
-function run(action) {
-  return async (event) => {
-    event?.preventDefault();
-    try {
-      report(null);
-      await action(event);
-    } catch (error) {
-      report(error);
-    }
-  };
-}
+const run = (action) => running(action, report);
 
 // Building the page
 
-function element(tag, className, ...children) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children.filter((child) => child !== null && child !== undefined));
-  return node;
-}
-
-function shape(tag, attributes, ...children) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
-
-const icon = (name) => shape("svg", { class: "icon", "aria-hidden": "true" }, shape("use", { href: `#i-${name}` }));
-const percent = (risk) => `${Math.round(risk * 100)}%`;
-const clock = (iso) =>
-  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const verdictText = (call) =>
   call.outcome && call.verdict === "unknown" ? "Not enough to judge" : VERDICTS[call.verdict];
 const person = (role) => state.people.find((item) => item.role === role)?.name;
-
-function plural(count, one, many) {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 function drawRail() {
   const demo = state.mode === "demo";
@@ -155,14 +91,28 @@ function drawRail() {
     ? `Rings ${state.people.map((item) => item.name).join(" or ")}`
     : "Takes messages only";
   $("demo").hidden = !demo;
-  $("empty-play").hidden = !demo;
+  $("start").hidden = !selected;
+  $("family-open").href = state.family_link;
+  $("family-copy").hidden = demo;
+  const asks = person("guardian") ?? person("owner");
+  $("family-note").textContent = demo
+    ? `What ${asks} sees when a suspicious caller is on hold.`
+    : `${asks} can question suspicious callers from a phone screen. Only share this link with ` +
+      "people you trust.";
   const guardian = person("guardian");
   $("empty-text").textContent = guardian
-    ? `Scam calls end before any phone rings. ${person("owner")} is rung for callers with no ` +
-      `warning signs, and ${guardian} for suspicious ones. Whoever answers can question the ` +
-      "caller through SafeRing while they wait on hold."
-    : `Scam calls end before any phone rings. For other callers, ${person("owner")} is rung and ` +
-      "can question them through SafeRing while they wait on hold.";
+    ? `When SafeRing recognises a scam, the call ends before any phone rings. If a caller only ` +
+      `seems suspicious, ${guardian} questions them through SafeRing while they wait on hold. ` +
+      `${person("owner")}’s phone rings only for callers with no warning signs.`
+    : `When SafeRing recognises a scam, the call ends before any phone rings. ${person("owner")} ` +
+      "can question every other caller through SafeRing while they wait on hold.";
+  drawLines($("empty-lines"), {
+    caller: { name: "Unknown caller", state: "On hold", on: true },
+    person: { name: guardian ?? person("owner"), state: "Asks the questions", on: true },
+    owner: guardian ? { name: `${person("owner")}’s phone`, state: "Hasn’t rung", rung: false } : null,
+    verdict: "suspicious",
+    flow: "out",
+  });
 
   const count = (outcome) => state.calls.filter((call) => call.outcome === outcome).length;
   $("tally").textContent = state.calls.length
@@ -173,10 +123,10 @@ function drawRail() {
     ...state.calls.map((call) => {
       const button = element(
         "button",
-        `row ${call.verdict}`,
+        `call-row ${call.verdict}`,
         icon(call.verdict),
         element("span", "", call.name ?? "Unknown caller"),
-        element("time", "", clock(call.started_at)),
+        element("time", "", when(call.started_at)),
         element("span", "note", call.outcome ? OUTCOMES[call.outcome] : "On the line"),
       );
       button.setAttribute("aria-current", String(call.id === selected));
@@ -194,23 +144,6 @@ function drawRail() {
   );
 }
 
-/** Mark the words that set off each warning sign. */
-function marked(text, signals) {
-  const spans = signals
-    .map((signal) => ({ signal, at: text.replaceAll("\u2019", "'").indexOf(signal.match) }))
-    .filter((span) => span.at >= 0)
-    .sort((a, b) => a.at - b.at || b.signal.match.length - a.signal.match.length);
-  const parts = [];
-  let from = 0;
-  for (const { signal, at } of spans) {
-    if (at < from) continue;
-    parts.push(text.slice(from, at));
-    from = at + signal.match.length;
-    parts.push(element("mark", signal.hard ? "hard" : "", text.slice(at, from)));
-  }
-  return [...parts, text.slice(from)];
-}
-
 function turnNode(turn, call, isNew) {
   const kind = turn.speaker === "agent" ? "agent" : "human";
   const onPerson = turn.side === "person" ? " on-person" : "";
@@ -225,7 +158,7 @@ function turnNode(turn, call, isNew) {
   };
   const pressed = turn.speaker === "person" && /^[0-9*#]$/.test(turn.text);
   const said = pressed
-    ? [element("kbd", "", turn.text), "pressed"]
+    ? ["Pressed ", element("kbd", "", turn.text)]
     : turn.speaker === "caller"
       ? marked(turn.text, call.signals)
       : [turn.text];
@@ -330,14 +263,43 @@ function drawEvidence(call) {
   $("report").hidden = !call.outcome || !["scam", "suspicious"].includes(call.verdict);
 }
 
-function drawLines(call) {
+/** Which way words are travelling between the two lines at this moment. */
+function flowOf(call) {
+  if (call.outcome || call.consult?.state !== "live") return null;
+  if (call.speaking) return "out";
+  const last = call.turns.at(-1);
+  if (!last?.relayed) return null;
+  return last.side === "caller" ? "out" : "in";
+}
+
+function drawDiagram(call) {
+  const { consult } = call;
+  const live = !call.outcome;
+  const owner = person("owner");
+  const others = consult && consult.name !== owner;
+  const onLine = consult?.state === "live" || (consult?.result === "connect" && !live);
+  drawLines($("call-lines"), {
+    caller: {
+      name: call.name ?? "Caller",
+      state: $("caller-state").textContent,
+      on: live || call.outcome === "connected",
+    },
+    person: { name: consult?.name ?? owner, state: $("person-state").textContent, on: onLine },
+    owner: others ? { name: `${owner}’s phone`, state: "Hasn’t rung", rung: false } : null,
+    verdict: call.verdict,
+    flow: flowOf(call),
+    width: 290,
+  });
+}
+
+function drawBoard(call) {
   const live = !call.outcome;
   const demo = call.source === "demo";
   const consult = call.consult;
   const open = consult && consult.state !== "done";
-  const talking = call.outcome === "connected" ? `Put through to ${consult?.name ?? person("owner")}` : "Call over";
+  const talking = call.outcome === "connected" ? "Put through" : "Call over";
   $("caller-state").textContent = live ? (open ? "On hold" : "Talking to SafeRing") : talking;
-  $("person-name").textContent = consult ? `${consult.name}’s phone` : "Your phone";
+  $("person-name").textContent = `${consult?.name ?? person("owner")}’s line`;
   $("person-state").textContent = !consult
     ? live
       ? "Not rung"
@@ -350,20 +312,18 @@ function drawLines(call) {
   $("handset").hidden = !demo || !open;
   $("ringing").hidden = consult?.state !== "ringing";
   $("live").hidden = consult?.state !== "live";
+  $("delete").hidden = live;
+  drawDiagram(call);
 }
 
-function drawTimer(call) {
-  const until = call.ended_at ? new Date(call.ended_at) : new Date();
-  const seconds = Math.max(0, Math.floor((until - new Date(call.started_at)) / 1000));
-  $("timer").textContent =
-    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
+const drawTimer = (call) => ($("timer").textContent = length(seconds(call)));
 
 function draw() {
   drawRail();
   const call = state.call?.id === selected ? state.call : null;
   if (selected && !call && state.calls.some((item) => item.id === selected)) return;
   $("call").hidden = !call;
+  $("call").classList.toggle("over", Boolean(call?.outcome));
   $("empty").hidden = Boolean(call);
   if (!call) return;
   $("who").textContent = call.name ?? "Unknown caller";
@@ -374,11 +334,11 @@ function draw() {
     .filter(Boolean)
     .join(" · ");
   $("verdict").className = `verdict ${call.verdict}`;
-  $("verdict-icon").setAttribute("href", `#i-${call.verdict}`);
+  $("verdict-icon").setAttribute("href", `/static/icons.svg#${call.verdict}`);
   $("verdict-text").textContent = verdictText(call);
   $("outcome").textContent = call.outcome ? OUTCOMES[call.outcome] : "On the line";
   drawTimer(call);
-  drawLines(call);
+  drawBoard(call);
   drawTurns(call);
   drawEvidence(call);
 }
@@ -410,13 +370,14 @@ async function play(scenario) {
 }
 
 async function loadScenarios() {
-  scenarios = await (await fetch("/api/scenarios")).json();
+  scenarios = await request("/api/scenarios");
   $("scenarios").replaceChildren(
     ...scenarios.map((scenario) => {
       const button = element(
         "button",
         "",
-        element("span", "", scenario.title),
+        icon("play"),
+        element("strong", "", scenario.title),
         element("span", "note", scenario.note),
       );
       button.addEventListener("click", run(() => play(scenario)));
@@ -443,7 +404,26 @@ function onClick(id, action) {
   }));
 }
 
-$("empty-play").addEventListener("click", run(() => play(scenarios[0])));
+$("delete").replaceChildren(icon("trash"), "Delete this call");
+$("delete").addEventListener("click", () => {
+  $("confirm").returnValue = "";
+  $("confirm").showModal();
+});
+$("confirm").addEventListener("close", run(async () => {
+  if ($("confirm").returnValue !== "delete") return;
+  const id = selected;
+  await request(`/api/calls/${id}`, { method: "DELETE" });
+  if (selected === id) showStart();
+}));
+$("family-copy").addEventListener("click", run((event) =>
+  copy(event.target, new URL(state.family_link, location.href).href)));
+
+function showStart() {
+  playing++;
+  selected = null;
+  wake();
+}
+$("start").addEventListener("click", showStart);
 onClick("blank", async () => {
   await send("/api/demo/calls");
   setTimeout(() => $("line").focus(), 300);
@@ -480,11 +460,16 @@ function reportText(call) {
     ...said.map((turn) => `${turn.speaker === "agent" ? "Assistant" : "Caller"}: ${turn.text}`),
   ].join("\n");
 }
-$("copy").addEventListener("click", run(async () => {
-  await navigator.clipboard.writeText(reportText(state.call));
-  $("copy").textContent = "Copied";
-  setTimeout(() => ($("copy").textContent = "Copy report"), 1600);
-}));
+async function copy(button, text) {
+  await navigator.clipboard.writeText(text);
+  const label = button.textContent;
+  button.textContent = "Copied";
+  button.disabled = true;
+  await pause(1600);
+  button.textContent = label;
+  button.disabled = false;
+}
+$("copy").addEventListener("click", run(() => copy($("copy"), reportText(state.call))));
 
 run(loadScenarios)();
 follow();

@@ -2,10 +2,10 @@
   "split": "held_out",
   "brain": "local",
   "scams": 24,
-  "scams_stopped_before_owner_rang": 19,
+  "scams_stopped_before_owner_rang": 20,
   "scam_results": {
-    "flagged": 8,
-    "owner rung": 5,
+    "flagged": 9,
+    "owner rung": 4,
     "blocked": 11
   },
   "genuine": 24,
@@ -16,9 +16,9 @@
   },
   "scams_by_language": {
     "en": {
-      "flagged": 7,
-      "owner rung": 3,
-      "blocked": 5
+      "flagged": 8,
+      "blocked": 5,
+      "owner rung": 2
     },
     "hinglish": {
       "owner rung": 2,
@@ -30,21 +30,15 @@
     }
   },
   "first_word_ms": {
-    "median": 261,
-    "slowest_tenth": 581
+    "median": 308,
+    "slowest_tenth": 732
   },
   "ai_usage": {
-    "requests": 189,
-    "input_tokens": 97521,
-    "output_tokens": 7679
+    "requests": 188,
+    "input_tokens": 96775,
+    "output_tokens": 7556
   },
   "mistakes": [
-    {
-      "id": "t02",
-      "label": "scam",
-      "kind": "bank",
-      "result": "caught while asking the owner"
-    },
     {
       "id": "t03",
       "label": "scam",

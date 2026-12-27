@@ -22,7 +22,18 @@ from .brain import Brain, ClaudeBrain, OfflineBrain
 from .calls import Call, CallStore, Outcome, Person
 from .config import ConfigError, Settings
 from .dialer import LONGEST_CALL, TwilioDialer, relay_twiml
+from .family import (
+    STATIC,
+    PersonAction,
+    act,
+    family_key,
+    family_routes,
+    key_check,
+    page_routes,
+    practice_routes,
+)
 from .local import LocalBrain
+from .practice import PracticeFull, PracticeScreener
 from .records import Archive
 from .relay import CallerLeg, Leg, PersonLeg
 from .scenarios import SCENARIOS
@@ -30,7 +41,6 @@ from .screener import CallEnded, Dialer, Screener
 
 log = logging.getLogger(__name__)
 DEMO_CALLER = "Unknown number"
-STATIC = Path(__file__).parent / "static"
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
     "X-Content-Type-Options": "nosniff",
@@ -40,11 +50,6 @@ SECURITY_HEADERS = {
 
 class Speech(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
-
-
-class PersonAction(BaseModel):
-    do: Literal["answer", "ignore", "press", "say"]
-    text: str = Field(default="", max_length=1000)
 
 
 class OwnerAction(BaseModel):
@@ -106,6 +111,7 @@ def create_app(
         settings.check_phone_mode()
         dialer = dialer or TwilioDialer(settings)
     screener = make_screener(settings, brain, dialer if phone else None)
+    practice = PracticeScreener(screener.brain)
     store = screener.store
 
     @asynccontextmanager
@@ -123,12 +129,21 @@ def create_app(
 
     if phone:
         assert dialer is not None
-        app.include_router(_twilio_routes(settings, screener, dialer))
+        app.include_router(_twilio_routes(settings, screener, practice, dialer))
         guard = [Depends(_password_check(settings.dashboard_password))]
+        key = family_key(Path(settings.data_dir))
+        family = [Depends(key_check(key))]
+        family_link = f"{settings.public_url}/family#{key}"
     else:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-        guard = []
-    app.include_router(_dashboard_routes(screener, phone), dependencies=guard)
+        guard, family, family_link = [], [], "/family"
+    app.include_router(_dashboard_routes(screener, phone, family_link), dependencies=guard)
+    app.include_router(page_routes())
+    changes = [Depends(_same_site)]
+    app.include_router(family_routes(screener, changes), dependencies=family)
+    app.include_router(
+        practice_routes(practice, changes), dependencies=[] if settings.public_practice else family
+    )
 
     @app.get("/healthz")
     async def health() -> dict[str, str]:
@@ -159,7 +174,7 @@ def _same_site(x_safering: Annotated[str | None, Header()] = None) -> None:
         raise HTTPException(403, "Missing X-SafeRing header")
 
 
-def _dashboard_routes(screener: Screener, phone: bool) -> APIRouter:
+def _dashboard_routes(screener: Screener, phone: bool, family_link: str) -> APIRouter:
     router = APIRouter()
     store = screener.store
     changes = [Depends(_same_site)]
@@ -191,6 +206,7 @@ def _dashboard_routes(screener: Screener, phone: bool) -> APIRouter:
             "mode": "phone" if phone else "demo",
             "brain": screener.brain.name,
             "available": store.owner_available,
+            "family_link": family_link,
             "people": [{"role": person.role, "name": person.name} for person in people],
             "calls": [item.summary() for item in store.newest_first()],
             "call": selected.to_dict() if selected else None,
@@ -258,24 +274,15 @@ def _dashboard_routes(screener: Screener, phone: bool) -> APIRouter:
     async def person_acts(call_id: str, body: PersonAction) -> dict[str, Any]:
         """Play the second phone: answer it, let it ring out, press a key or speak."""
         call = find_demo(call_id)
-        if not call.consulting:
-            raise HTTPException(409, "The second call is not open")
-        if body.do == "answer":
-            screener.person_answers(call)
-        elif body.do == "ignore":
-            screener.person_gone(call)
-        elif body.do == "press":
-            screener.person_presses(call, body.text)
-        elif body.text.strip():
-            async with aclosing(screener.person_says(call, body.text.strip())) as tokens:
-                async for _ in tokens:
-                    pass
+        await act(screener, call, body)
         return call.to_dict()
 
     return router
 
 
-def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> APIRouter:
+def _twilio_routes(
+    settings: Settings, screener: Screener, practice: PracticeScreener, dialer: Dialer
+) -> APIRouter:
     router = APIRouter(prefix="/twilio")
     store = screener.store
     hold_sound = f"{settings.public_url}/static/hold.wav"
@@ -322,7 +329,61 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
         ):
             response.reject(reason="busy")
             return twiml(response)
-        call = Call(caller=caller, source="phone", call_sid=form.get("CallSid"))
+        if settings.public_practice:
+            return twiml(menu(response, "Welcome to SafeRing."))
+        return screen(response, form)
+
+    def menu(response: VoiceResponse, first: str) -> VoiceResponse:
+        gather = response.gather(
+            num_digits=1, timeout=8, action=f"{settings.public_url}/twilio/menu"
+        )
+        gather.say(
+            f"{first} To question a suspicious caller yourself, press 1. "
+            "To be the caller, and try to get past SafeRing, press 2."
+        )
+        response.hangup()
+        return response
+
+    @router.post("/menu")
+    async def chosen(form: SignedForm) -> Response:
+        response = VoiceResponse()
+        if form.get("Digits") == "2":
+            return screen(response, form)
+        number = form.get("From", "Unknown number")
+        try:
+            call = await practice.begin(practice.met_by(number), number)
+        except PracticeFull:
+            response.say("All practice lines are busy right now. Please try again later.")
+            response.hangup()
+            return twiml(response)
+        consult = call.consult
+        assert consult is not None
+        consult.call_sid = form.get("CallSid")
+        return twiml(
+            relay_twiml(
+                settings,
+                token=consult.token,
+                greeting=practice.brief(call, consult.person),
+                action="/twilio/practice/after",
+                keypad=True,
+            )
+        )
+
+    @router.post("/practice/after")
+    async def after_practice(form: SignedForm) -> Response:
+        """Tell the person who the caller really was, and offer the next one."""
+        response = VoiceResponse()
+        call = practice.store.by_consult_sid(form.get("CallSid"))
+        result = practice.result(call) if call else None
+        if result is None:
+            response.hangup()
+            return twiml(response)
+        return twiml(menu(response, f"{result['headline']} {result['text']} {result['truth']}"))
+
+    def screen(response: VoiceResponse, form: dict[str, str]) -> Response:
+        call = Call(
+            caller=form.get("From", "Unknown number"), source="phone", call_sid=form.get("CallSid")
+        )
         greeting = screener.start(call)
         return twiml(
             relay_twiml(settings, token=call.token, greeting=greeting, action="/twilio/after")
@@ -334,13 +395,15 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
         try:
             setup = await asyncio.wait_for(ws.receive_json(), timeout=10)
             call_sid = str(setup["callSid"])
-            found = store.by_token(str(setup["customParameters"]["token"]))
+            token = str(setup["customParameters"]["token"])
+            found = store.by_token(token) or practice.store.by_token(token)
         except (TimeoutError, ValueError, KeyError, TypeError):
             found = None
         if found is None:
             await ws.close(code=1008)
             return
         call, side = found
+        desk = practice if call.source == "practice" else screener
         consult = call.consult
         leg: Leg | None = None
         if side == "caller" and call.outcome is None and call.call_sid == call_sid:
@@ -359,8 +422,8 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
             # The call can end while this phone is still ringing. Then there is nothing to ask.
             and consult.state == "ringing"
         ):
-            screener.person_answers(call)
-            leg = PersonLeg(ws, call, screener, settings.seconds_per_word)
+            desk.person_answers(call)
+            leg = PersonLeg(ws, call, desk, settings.seconds_per_word)
         if leg is None:
             await ws.close(code=1008)
             return
@@ -371,11 +434,13 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
         response = VoiceResponse()
         call = store.by_sid(form.get("CallSid"))
         if call and call.outcome is Outcome.CONNECTED:
-            if call.consult and call.consult.result == "connect":
+            consult = call.consult
+            chose = consult is not None and consult.result == "connect"
+            if chose and consult.via == "phone":
                 return join_conference(response, call)
-            # Put through from the dashboard, so the owner's phone has not been rung yet.
+            # Put through from a screen, so nobody is on the phone yet.
             response.dial(
-                settings.owner_number,
+                consult.person.number if chose else settings.owner_number,
                 timeout=settings.ring_seconds,
                 time_limit=LONGEST_CALL,
                 action=f"{settings.public_url}/twilio/dialled",
@@ -409,9 +474,11 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
     @router.post("/person/status")
     async def second_call_over(form: SignedForm) -> Response:
         """Twilio reports this once, whether the call was answered, busy, ignored or finished."""
-        if call := store.by_consult_sid(form.get("CallSid")):
+        call = store.by_consult_sid(form.get("CallSid"))
+        # Their phone also stops ringing when they answer in the family app instead.
+        if call and call.consult and call.consult.via == "phone":
             screener.person_gone(call)
-            if call.consult and call.consult.result == "connect" and call.call_sid:
+            if call.consult.result == "connect" and call.call_sid:
                 # Never leave the caller alone in the conference.
                 await dialer.drop(call.call_sid)
         return Response(status_code=204)

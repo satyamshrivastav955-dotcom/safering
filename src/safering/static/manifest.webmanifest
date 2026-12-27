@@ -1,0 +1,18 @@
+{
+  "name": "SafeRing Family",
+  "short_name": "SafeRing",
+  "description": "Question a suspicious caller before they reach someone you love.",
+  "id": "/family",
+  "start_url": "/family",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#eceff3",
+  "theme_color": "#1c43c8",
+  "categories": ["utilities", "security"],
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "Practise", "url": "/practice" }]
+}
