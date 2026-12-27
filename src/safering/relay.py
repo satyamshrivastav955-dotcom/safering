@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from typing import Any
@@ -14,6 +15,8 @@ from .lines import line
 from .screener import Screener
 
 log = logging.getLogger(__name__)
+# Someone who is still in the middle of a sentence is given this much longer.
+STILL_TALKING = 3
 
 
 class Leg:
@@ -30,6 +33,9 @@ class Leg:
         self.seconds_per_word = seconds_per_word
         self._quiet = asyncio.Event()
         self._speaking: asyncio.Task[None] | None = None
+        # When this side was last heard, or when SafeRing's own words are expected to end.
+        self._last_heard = time.monotonic()
+        self._talking = False
 
     @property
     def finished(self) -> bool:
@@ -67,8 +73,10 @@ class Leg:
             self.on_hang_up()
 
     async def _on_message(self, message: dict[str, Any]) -> None:
+        self._last_heard = max(self._last_heard, time.monotonic())
         match message.get("type"):
             case "prompt" if message.get("last", True):
+                self._talking = False
                 text = str(message.get("voicePrompt", "")).strip()
                 # Once this side is finished, talking over the goodbye must not cancel it.
                 if text and not self.finished:
@@ -83,6 +91,8 @@ class Leg:
                     self._quiet.set()
                 else:
                     self._quiet.clear()
+            case "info" if message.get("name") == "clientSpeaking":
+                self._talking = message.get("value") == "on"
             case "error":
                 log.warning("Twilio reported: %s", message.get("description"))
 
@@ -113,9 +123,15 @@ class Leg:
             await self.after_speaking()
 
     async def say(self, token: str, last: bool) -> None:
+        self._allow_for(token)
         await self.ws.send_json(
             {"type": "text", "token": token, "last": last, "interruptible": not self.finished}
         )
+
+    def _allow_for(self, text: str) -> None:
+        """Nobody is expected to speak until SafeRing has finished saying this."""
+        starts = max(self._last_heard, time.monotonic())
+        self._last_heard = starts + len(text.split()) * self.seconds_per_word
 
     async def _end(self) -> None:
         """Let the closing line finish playing, then hand the call back to Twilio."""
@@ -142,10 +158,37 @@ class Leg:
 
 
 class CallerLeg(Leg):
-    def __init__(self, *args: Any, hold_sound: str = "", **kwargs: Any) -> None:
+    def __init__(
+        self, *args: Any, hold_sound: str = "", silence: float = 8.0, **kwargs: Any
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.outbox = self.call.outbox
         self.hold_sound = hold_sound
+        self.silence = silence
+
+    async def run(self) -> None:
+        self._allow_for(self.call.turns[-1].text)  # Twilio is reading out the greeting now
+        watching = asyncio.create_task(self._watch())
+        try:
+            await super().run()
+        finally:
+            watching.cancel()
+
+    async def _watch(self) -> None:
+        """Ask whether anyone is there, then hang up."""
+        asked = False
+        spoke = self.call.caller_turns
+        while not self.finished:
+            allowed = self.silence * (STILL_TALKING if self._talking else 1)
+            left = self._last_heard + allowed - time.monotonic()
+            if left > 0:
+                await asyncio.sleep(left)
+                continue
+            if self.call.caller_turns > spoke:
+                asked, spoke = False, self.call.caller_turns
+            asked = self.screener.caller_silent(self.call, asked)
+            self._talking = False
+            self._last_heard = time.monotonic()
 
     @property
     def finished(self) -> bool:

@@ -58,8 +58,13 @@ def twilio():
 
 
 @pytest.fixture
-def phone(twilio):
-    app = create_app(PHONE, phone=True, dialer=TwilioDialer(PHONE, twilio))
+def settings(tmp_path):
+    return dataclasses.replace(PHONE, data_dir=str(tmp_path))
+
+
+@pytest.fixture
+def phone(twilio, settings):
+    app = create_app(settings, phone=True, dialer=TwilioDialer(settings, twilio))
     with TestClient(app, base_url=URL) as client:
         yield client
 
@@ -76,8 +81,8 @@ def hook(client, path, **form):
     return client.post(path, data=form, headers={"X-Twilio-Signature": signature})
 
 
-def ring(client, sid="CA1"):
-    response = hook(client, "/twilio/voice", CallSid=sid, From="+910000000002")
+def ring(client, sid="CA1", number="+910000000002"):
+    response = hook(client, "/twilio/voice", CallSid=sid, From=number)
     relay = ET.fromstring(response.text).find("Connect/ConversationRelay")
     return {
         "type": "setup",
@@ -321,6 +326,89 @@ def test_extra_calls_get_a_busy_tone(phone):
     assert ET.fromstring(response.text).find("Reject").get("reason") == "busy"
 
 
+def test_one_number_can_only_call_so_often(phone):
+    for number in range(PHONE.max_calls_per_number):
+        ring(phone, f"CA{number}")
+        hook(phone, "/twilio/after", CallSid=f"CA{number}", SessionStatus="completed")
+    again = hook(phone, "/twilio/voice", CallSid="CA98", From="+910000000002")
+    assert ET.fromstring(again.text).find("Reject") is not None
+    ring(phone, "CA99", number="+910000000009")
+
+
+def test_silent_caller_is_asked_once_and_then_cut_off(twilio, settings):
+    quick = dataclasses.replace(settings, caller_silence=0.05)
+    app = create_app(quick, phone=True, dialer=TwilioDialer(quick, twilio))
+    with TestClient(app, base_url=URL) as client:
+        setup, _ = ring(client)
+        with client.websocket_connect("/twilio/relay") as ws:
+            ws.send_json(setup)
+            assert hear(ws) == "Hello, are you still there?"
+            spoken, outcome = until_end(ws)
+    assert outcome == "no_reply" and "can't hear anyone" in spoken
+
+
+def test_silent_caller_does_not_end_a_call_that_is_on_hold(twilio, settings):
+    quick = dataclasses.replace(settings, caller_silence=0.3)
+    app = create_app(quick, phone=True, dialer=TwilioDialer(quick, twilio))
+    with TestClient(app, base_url=URL) as client:
+        setup, _ = ring(client)
+        with client.websocket_connect("/twilio/relay") as caller:
+            screen_clinic(caller, setup)
+            _, _, person_setup = second_call(twilio)
+            with client.websocket_connect("/twilio/relay") as person:
+                person.send_json(person_setup)
+                say(person, "Ask her which doctor it is with.")
+                assert hear(person) == "Passing that on now."
+                # The caller doesn't answer, so the person is told instead of waiting in silence.
+                assert hear(person).startswith("They haven't answered.")
+                person.send_json({"type": "dtmf", "digit": "3"})
+                assert until_end(person)[1] == "message_taken"
+
+
+# Saved calls
+
+
+def test_calls_survive_a_restart(twilio, settings):
+    def start():
+        app = create_app(settings, phone=True, dialer=TwilioDialer(settings, twilio))
+        return TestClient(app, base_url=URL)
+
+    with start() as client:
+        setup, _ = ring(client)
+        with client.websocket_connect("/twilio/relay") as ws:
+            ws.send_json(setup)
+            say(ws, "This is the CBI. You are under digital arrest.")
+            until_end(ws)
+        ring(client, "CA2", number="+910000000004")  # still running when SafeRing stops
+        before = client.get("/api/state", auth=OWNER).json()["calls"]
+        detail = client.get(f"/api/state?call={before[1]['id']}", auth=OWNER).json()["call"]
+    with start() as client:
+        after = client.get("/api/state", auth=OWNER).json()["calls"]
+        again = client.get(f"/api/state?call={after[1]['id']}", auth=OWNER).json()["call"]
+        assert (again, after[0]["outcome"]) == (detail, "failed")
+        url = f"/api/calls/{after[1]['id']}"
+        assert client.delete(url, auth=OWNER).status_code == 403
+        assert client.delete(url, auth=OWNER, headers=CHANGE).status_code == 204
+    with start() as client:
+        assert len(client.get("/api/state", auth=OWNER).json()["calls"]) == 1
+
+
+def test_guardian_is_told_about_a_number_that_was_blocked_before(phone, twilio):
+    setup, _ = ring(phone)
+    with phone.websocket_connect("/twilio/relay") as ws:
+        ws.send_json(setup)
+        say(ws, "This is the CBI. You are under digital arrest.")
+        until_end(ws)
+    setup, _ = ring(phone, "CA2")
+    with phone.websocket_connect("/twilio/relay") as caller:
+        caller.send_json(setup)
+        for text in ("I'm calling from the bank.", "It's urgent.", "Just connect me to her."):
+            say(caller, text)
+            hear(caller)
+        _, relay, _ = second_call(twilio)
+    assert "I ended that call as a scam" in relay.get("welcomeGreeting")
+
+
 # Dashboard
 
 
@@ -432,9 +520,9 @@ class SlowBrain:
         return None
 
 
-def test_caller_can_interrupt_the_agent():
+def test_caller_can_interrupt_the_agent(settings):
     brain = SlowBrain()
-    with TestClient(create_app(PHONE, phone=True, brain=brain), base_url=URL) as client:
+    with TestClient(create_app(settings, phone=True, brain=brain), base_url=URL) as client:
         setup, _ = ring(client)
         with client.websocket_connect("/twilio/relay") as ws:
             ws.send_json(setup)

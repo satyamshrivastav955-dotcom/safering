@@ -12,6 +12,13 @@ class ConfigError(Exception):
     """A setting is missing or invalid."""
 
 
+def _whole_number(name: str, default: int) -> int:
+    value = os.getenv(name, "").strip() or str(default)
+    if not value.isdecimal() or int(value) < 1:
+        raise ConfigError(f"{name} must be a whole number above 0.")
+    return int(value)
+
+
 def _language(name: str) -> Language:
     value = os.getenv(name, "").strip().lower() or "en"
     if value not in ("en", "hi"):
@@ -42,6 +49,14 @@ class Settings:
     dashboard_password: str = ""
     language: str = "multi"
     max_active_calls: int = 3
+    # A flood of calls must not use up the phone credit.
+    max_calls_per_day: int = 100
+    max_calls_per_number: int = 10
+    # How long the caller may be silent before being asked, and then before being cut off.
+    caller_silence: float = 8
+    # Where real calls are kept, and for how long.
+    data_dir: str = "data"
+    keep_days: int = 30
     seconds_per_word: float = 0.35
     ring_seconds: int = 20
     # How long the caller holds while nobody on the second call speaks, and at most.
@@ -71,6 +86,9 @@ class Settings:
             twilio_number=os.getenv("TWILIO_NUMBER", ""),
             dashboard_password=os.getenv("DASHBOARD_PASSWORD", ""),
             language=os.getenv("CALL_LANGUAGE", cls.language),
+            max_calls_per_day=_whole_number("MAX_CALLS_PER_DAY", cls.max_calls_per_day),
+            data_dir=os.getenv("SAFERING_DATA") or cls.data_dir,
+            keep_days=_whole_number("KEEP_CALLS_DAYS", cls.keep_days),
         )
 
     @property

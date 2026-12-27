@@ -135,9 +135,13 @@ owner's phone: SafeRing could then no longer ring it.
 ## Privacy
 
 - Callers are told that the assistant is automated and that the call is transcribed.
-- Calls are kept in memory only, and are gone when the app stops.
+- Real calls are saved as plain files in the `data` folder on your own computer, so a restart loses
+  nothing. They are deleted after 30 days (`KEEP_CALLS_DAYS`), and you can delete any call from the
+  dashboard. Demo calls are never saved.
 - Twilio requests must be signed, and each phone line needs its own secret token.
-- At most three calls are answered at once, which limits cost if someone floods the number.
+- At most three calls are answered at once, 10 a day from one number and 100 a day in total
+  (`MAX_CALLS_PER_DAY`), which limits cost if someone floods the number. A caller who says nothing is
+  asked once and then cut off.
 
 ## Limits
 

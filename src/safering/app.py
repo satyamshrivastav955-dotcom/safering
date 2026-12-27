@@ -21,8 +21,9 @@ from twilio.twiml.voice_response import Dial, VoiceResponse
 from .brain import Brain, ClaudeBrain, OfflineBrain
 from .calls import Call, CallStore, Outcome, Person
 from .config import ConfigError, Settings
-from .dialer import TwilioDialer, relay_twiml
+from .dialer import LONGEST_CALL, TwilioDialer, relay_twiml
 from .local import LocalBrain
+from .records import Archive
 from .relay import CallerLeg, Leg, PersonLeg
 from .scenarios import SCENARIOS
 from .screener import CallEnded, Dialer, Screener
@@ -75,7 +76,7 @@ def make_screener(
     """Without a dialer, both phones are simulated on this computer."""
     if dialer:
         return Screener(
-            CallStore(),
+            CallStore(Archive(Path(settings.data_dir) / "calls", settings.keep_days)),
             brain or make_brain(settings),
             settings.owner,
             settings.guardian,
@@ -227,6 +228,13 @@ def _dashboard_routes(screener: Screener, phone: bool) -> APIRouter:
             raise HTTPException(409, "This call has already ended") from None
         return call.to_dict()
 
+    @router.delete("/api/calls/{call_id}", dependencies=changes, status_code=204)
+    async def delete_call(call_id: str) -> None:
+        call = find(call_id)
+        if call.outcome is None:
+            raise HTTPException(409, "End the call before deleting it")
+        store.delete(call)
+
     @router.post("/api/demo/calls", dependencies=changes, status_code=201)
     async def start_demo_call() -> dict[str, Any]:
         for old in store.newest_first():
@@ -305,13 +313,16 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
     async def incoming_call(form: SignedForm) -> Response:
         response = VoiceResponse()
         # If the owner's phone forwards our own call back to us, answering would loop forever.
-        looped = form.get("From") == settings.twilio_number
-        if looped or store.active("phone") >= settings.max_active_calls:
+        caller = form.get("From", "Unknown number")
+        if (
+            caller == settings.twilio_number
+            or store.active("phone") >= settings.max_active_calls
+            or store.today("phone") >= settings.max_calls_per_day
+            or store.today("phone", caller) >= settings.max_calls_per_number
+        ):
             response.reject(reason="busy")
             return twiml(response)
-        call = Call(
-            caller=form.get("From", "Unknown number"), source="phone", call_sid=form.get("CallSid")
-        )
+        call = Call(caller=caller, source="phone", call_sid=form.get("CallSid"))
         greeting = screener.start(call)
         return twiml(
             relay_twiml(settings, token=call.token, greeting=greeting, action="/twilio/after")
@@ -333,7 +344,14 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
         consult = call.consult
         leg: Leg | None = None
         if side == "caller" and call.outcome is None and call.call_sid == call_sid:
-            leg = CallerLeg(ws, call, screener, settings.seconds_per_word, hold_sound=hold_sound)
+            leg = CallerLeg(
+                ws,
+                call,
+                screener,
+                settings.seconds_per_word,
+                hold_sound=hold_sound,
+                silence=settings.caller_silence,
+            )
         elif (
             side == "person"
             and consult
@@ -359,6 +377,7 @@ def _twilio_routes(settings: Settings, screener: Screener, dialer: Dialer) -> AP
             response.dial(
                 settings.owner_number,
                 timeout=settings.ring_seconds,
+                time_limit=LONGEST_CALL,
                 action=f"{settings.public_url}/twilio/dialled",
             )
             return twiml(response)

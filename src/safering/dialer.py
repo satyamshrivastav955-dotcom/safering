@@ -13,6 +13,8 @@ from .config import Settings
 from .screener import DialError
 
 log = logging.getLogger(__name__)
+# Twilio's own limit is four hours. This is the most a forgotten line can cost.
+LONGEST_CALL = 3600
 
 
 def relay_twiml(
@@ -58,6 +60,7 @@ class TwilioDialer:
                 from_=self.settings.twilio_number,
                 twiml=str(twiml),
                 timeout=self.settings.ring_seconds,
+                time_limit=LONGEST_CALL,
                 status_callback=f"{self.settings.public_url}/twilio/person/status",
                 status_callback_event=["completed"],
             )

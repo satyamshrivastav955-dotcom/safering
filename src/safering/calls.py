@@ -1,21 +1,21 @@
-"""Call state, kept in memory only. Nothing about a call is written to disk."""
+"""Call state. Real calls are also kept on disk, see records.py."""
 
 import asyncio
 import secrets
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, Field
 
 from .lines import Language
 from .risk import Signal, Verdict, score, verdict_for
 
-MAX_CALLS_KEPT = 50
+MAX_CALLS_KEPT = 200
 Side = Literal["caller", "person"]
 
 
@@ -26,6 +26,7 @@ class Outcome(StrEnum):
     DECLINED = "declined"
     ENDED_BY_OWNER = "ended_by_owner"
     CALLER_LEFT = "caller_left"
+    NO_REPLY = "no_reply"
     FAILED = "failed"
 
 
@@ -92,9 +93,13 @@ class Consult:
     call_sid: str | None = None
     state: Literal["ringing", "live", "done"] = "ringing"
     result: Literal["connect", "decline", "message", "no_answer", "over"] | None = None
+    # The person can answer by phone, or on the screen of the family app.
+    via: Literal["phone", "app"] = "phone"
     # True while the caller is answering something the person asked.
     asked: bool = False
     answered: bool = False
+    # True once the person was told that the caller isn't answering.
+    reminded: bool = False
     closing_line: str = ""
     # Lines waiting to be spoken to the person.
     outbox: asyncio.Queue[str] = field(default_factory=asyncio.Queue)
@@ -109,7 +114,7 @@ class Consult:
 @dataclass
 class Call:
     caller: str
-    source: Literal["phone", "demo"]
+    source: Literal["phone", "demo", "practice"]
     call_sid: str | None = None
     id: str = field(default_factory=lambda: uuid.uuid4().hex)
     # Proves that a WebSocket belongs to a call Twilio really announced.
@@ -135,6 +140,7 @@ class Call:
     # Lines waiting to be spoken to the caller that do not answer something they just said.
     outbox: asyncio.Queue[str] = field(default_factory=asyncio.Queue)
     on_change: Callable[[], None] = field(default=lambda: None, repr=False)
+    on_save: Callable[[], None] = field(default=lambda: None, repr=False)
 
     @property
     def caller_turns(self) -> int:
@@ -165,7 +171,11 @@ class Call:
         delay_ms: int | None = None,
     ) -> None:
         self.turns.append(Turn(speaker, text, _now(), side, relayed, delay_ms))
+        self.changed()
+
+    def changed(self) -> None:
         self.on_change()
+        self.on_save()
 
     def tell_caller(self, text: str, *, relayed: bool = False) -> None:
         self.add_turn("agent", text, relayed=relayed)
@@ -185,7 +195,7 @@ class Call:
             consult.state = "done"
             consult.active.set()  # also wakes up whoever waits for a first sign of life
             consult.closed.set()
-            self.on_change()
+            self.changed()
 
     def add_signals(self, signals: list[Signal]) -> None:
         for signal in signals:
@@ -214,7 +224,7 @@ class Call:
             self.outcome = outcome
             self.ended_at = _now()
             self.speaking = ""
-            self.on_change()
+            self.changed()
 
     def summary(self) -> dict[str, Any]:
         assessment = self.assessment
@@ -238,6 +248,63 @@ class Call:
             if self.consult
             else None,
         }
+
+    def to_record(self) -> dict[str, Any]:
+        """Everything worth keeping. Secret tokens and the model's own notes are left out."""
+        consult = self.consult
+        return {
+            "id": self.id,
+            "caller": self.caller,
+            "source": self.source,
+            "started_at": self.started_at.isoformat(),
+            "ended_at": self.ended_at.isoformat() if self.ended_at else None,
+            "outcome": self.outcome,
+            "language": self.language,
+            "turns": [asdict(turn) | {"at": turn.at.isoformat()} for turn in self.turns],
+            "signals": [asdict(signal) for signal in self.signals.values()],
+            "assessment": self.assessment.model_dump() if self.assessment else None,
+            "model_risk": self.model_risk,
+            "high_ratings": self.high_ratings,
+            "risk_trace": self.risk_trace,
+            "consult": {
+                "role": consult.person.role,
+                "name": consult.person.name,
+                "result": consult.result,
+            }
+            if consult
+            else None,
+        }
+
+    @classmethod
+    def from_record(cls, record: dict[str, Any]) -> Self:
+        consult, ended = record["consult"], record["ended_at"]
+        return cls(
+            caller=record["caller"],
+            source=record["source"],
+            id=record["id"],
+            started_at=datetime.fromisoformat(record["started_at"]),
+            ended_at=datetime.fromisoformat(ended) if ended else None,
+            outcome=Outcome(record["outcome"]) if record["outcome"] else None,
+            language=record["language"],
+            turns=[
+                Turn(**turn | {"at": datetime.fromisoformat(turn["at"])})
+                for turn in record["turns"]
+            ],
+            signals={signal["id"]: Signal(**signal) for signal in record["signals"]},
+            assessment=Assessment.model_validate(record["assessment"])
+            if record["assessment"]
+            else None,
+            model_risk=record["model_risk"],
+            high_ratings=record["high_ratings"],
+            risk_trace=record["risk_trace"],
+            consult=Consult(
+                Person(consult["role"], consult["name"]),
+                state="done",
+                result=consult["result"] or "no_answer",
+            )
+            if consult
+            else None,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return self.summary() | {
@@ -268,9 +335,22 @@ class Call:
         }
 
 
+class Keeper(Protocol):
+    """Somewhere to keep calls, so that a restart loses nothing."""
+
+    def save(self, call: Call) -> None: ...
+
+    def load(self) -> list[Call]: ...
+
+    def delete(self, call_id: str) -> None: ...
+
+
 class CallStore:
-    def __init__(self) -> None:
-        self._calls: OrderedDict[str, Call] = OrderedDict()
+    def __init__(self, keeper: Keeper | None = None) -> None:
+        self.keeper = keeper
+        self._calls: OrderedDict[str, Call] = OrderedDict(
+            (call.id, call) for call in (keeper.load() if keeper else [])
+        )
         self.owner_available = True
         self.version = 0
         self._changed = asyncio.Event()
@@ -291,7 +371,9 @@ class CallStore:
     def add(self, call: Call) -> Call:
         self._calls[call.id] = call
         call.on_change = self.touch
-        self.touch()
+        if keeper := self.keeper:
+            call.on_save = lambda: keeper.save(call)
+        call.changed()
         while len(self._calls) > MAX_CALLS_KEPT:
             finished = next((c.id for c in self._calls.values() if c.outcome), None)
             if finished is None:
@@ -301,6 +383,29 @@ class CallStore:
 
     def get(self, call_id: str) -> Call | None:
         return self._calls.get(call_id)
+
+    def delete(self, call: Call) -> None:
+        self._calls.pop(call.id, None)
+        call.on_save = lambda: None
+        if self.keeper:
+            self.keeper.delete(call.id)
+        self.touch()
+
+    def earlier(self, call: Call) -> list[Call]:
+        """Other calls from the same number."""
+        return [
+            other
+            for other in self._calls.values()
+            if other.caller == call.caller and other is not call and other.source == call.source
+        ]
+
+    def today(self, source: str, caller: str | None = None) -> int:
+        """Calls in the last 24 hours, in total or from one number."""
+        since = _now() - timedelta(days=1)
+        return sum(
+            call.source == source and call.started_at > since and caller in (None, call.caller)
+            for call in self._calls.values()
+        )
 
     def by_token(self, token: str) -> tuple[Call, Side] | None:
         """Find which phone call a WebSocket belongs to."""

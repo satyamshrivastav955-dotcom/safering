@@ -11,11 +11,11 @@ import re
 import time
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
-from typing import Protocol
+from typing import Literal, Protocol
 
 from .brain import Brain, plain_question
 from .calls import Call, CallStore, Consult, Outcome, Person
-from .lines import ABOUT, ACKS, SOMEONE, describe_signs, detect_language, line
+from .lines import ABOUT, ACKS, SOMEONE, Language, describe_signs, detect_language, line
 from .risk import Verdict, asks_for_private_details, find_signals, shares_a_secret
 
 log = logging.getLogger(__name__)
@@ -154,7 +154,7 @@ class Screener:
                         yield token
         finally:
             call.risk_trace.append(call.risk)
-            call.on_change()
+            call.changed()
 
     async def _screen(self, call: Call, text: str, heard_at: float) -> AsyncGenerator[str]:
         # Talk and judge at the same time, so checking the call adds no silence.
@@ -260,6 +260,8 @@ class Screener:
     async def _consult(self, call: Call, consult: Consult) -> None:
         try:
             await self.dialer.ring(call, self.brief(call, consult.person))
+            if consult.via == "app" and consult.call_sid:  # answered on screen in the meantime
+                await self.dialer.drop(consult.call_sid)
             async with asyncio.timeout(self.hold_for):
                 try:
                     await asyncio.wait_for(consult.active.wait(), self.silent_for)
@@ -288,12 +290,23 @@ class Screener:
             who=who[:40],
             about=ABOUT[language].format(purpose=purpose[:90]) if purpose else "",
             signs=describe_signs(list(call.signals), language),
+            history=self._history(call, language),
         )
 
-    def person_answers(self, call: Call) -> None:
+    def _history(self, call: Call, language: Language) -> str:
+        earlier = self.store.earlier(call) if call.source == "phone" else []
+        if any(other.outcome is Outcome.SCAM_BLOCKED for other in earlier):
+            return line("seen_scam", language)
+        return line("seen_before", language) if earlier else ""
+
+    def person_answers(self, call: Call, via: Literal["phone", "app"] = "phone") -> None:
         consult = call.consult
         if consult and consult.state == "ringing":
-            consult.state = "live"
+            consult.state, consult.via = "live", via
+            if via == "app":
+                consult.active.set()
+                if consult.call_sid:  # their phone doesn't need to ring any more
+                    self._run(self.dialer.drop(consult.call_sid))
             call.add_turn("agent", self.brief(call, consult.person), side="person")
 
     async def person_says(self, call: Call, text: str) -> AsyncGenerator[str]:
@@ -322,7 +335,7 @@ class Screener:
         if choice == "secret" or (choice == "ask" and shares_a_secret(question)):
             reply = line("no_codes", language)
         elif choice == "ask":
-            consult.asked, consult.answered = True, False
+            consult.asked, consult.answered, consult.reminded = True, False, False
             reply = line("asking", language)
             call.tell_caller(question, relayed=True)
         elif choice == "unclear":
@@ -376,6 +389,26 @@ class Screener:
         call.outbox.put_nowait(text)
         self._tell_and_close(call, "told_ended")
         return text
+
+    def caller_silent(self, call: Call, asked_before: bool) -> bool:
+        """The caller has said nothing for a while. Returns True if they were asked to speak.
+
+        An open line blocks other callers and costs money, so it is not kept open for nobody.
+        """
+        consult = call.consult
+        if call.outcome:
+            return False
+        if call.consulting:
+            waiting = consult.asked and not consult.answered and not consult.reminded
+            if waiting and consult.state == "live":
+                consult.reminded = True
+                call.tell_person(line("no_answer_yet", consult.person.language))
+            return False
+        if asked_before:
+            call.outbox.put_nowait(self._close(call, Outcome.NO_REPLY))
+            return False
+        call.tell_caller(line("anyone_there", call.language))
+        return True
 
     def caller_left(self, call: Call) -> None:
         call.finish(Outcome.CALLER_LEFT)

@@ -19,6 +19,8 @@ LINES: dict[Language, dict[str, str]] = {
         "hold": "Please hold while I check.",
         "got_answer": "Thank you. One moment, please.",
         "still_checking": "Thanks for waiting. I'm still checking.",
+        "anyone_there": "Hello, are you still there?",
+        "no_reply": "I can't hear anyone, so I'm ending this call. Goodbye.",
         "scam_blocked": "This call looks like a scam, so I'm ending it now. Goodbye.",
         "connected": "Thanks for holding. I'm connecting you now.",
         "message_taken": "They can't come to the phone right now. "
@@ -30,11 +32,15 @@ LINES: dict[Language, dict[str, str]] = {
         "I noticed no warning signs. Press 1 to take the call, press 2 to end it, "
         "or tell me what to ask them.",
         "brief_suspicious": "Hello {person}, SafeRing here. A suspicious caller wants to reach "
-        "{owner}, and I have them on hold. {signs}. Tell me what to ask them. "
+        "{owner}, and I have them on hold. {history}{signs}. Tell me what to ask them. "
         "Or press 2 to end the call, or 1 to speak to them yourself.",
         "asking": "Passing that on now.",
         "choose": "Press 1 to take the call, press 2 to end it, or tell me what to ask them.",
         "answer": 'They said: "{text}"',
+        "no_answer_yet": "They haven't answered. You can ask something else, or press 2 to end "
+        "the call.",
+        "seen_scam": "This number has called before, and I ended that call as a scam. ",
+        "seen_before": "This number has called before. ",
         "press_one": "This caller looks suspicious, so I need you to press 1 on the keypad "
         "to take the call.",
         "no_codes": "That sounds like a code or an account number, so I won't pass it on. "
@@ -56,6 +62,8 @@ LINES: dict[Language, dict[str, str]] = {
         "hold": "कृपया रुकिए, मैं पूछकर बताता हूँ।",
         "got_answer": "धन्यवाद। एक मिनट रुकिए।",
         "still_checking": "रुकने के लिए धन्यवाद। मैं अभी पूछ रहा हूँ।",
+        "anyone_there": "हैलो, क्या आप लाइन पर हैं?",
+        "no_reply": "मुझे कोई आवाज़ नहीं आ रही, इसलिए मैं कॉल बंद कर रहा हूँ। नमस्ते।",
         "scam_blocked": "यह कॉल धोखाधड़ी लग रही है, इसलिए मैं इसे बंद कर रहा हूँ। नमस्ते।",
         "connected": "रुकने के लिए धन्यवाद। मैं आपको जोड़ रहा हूँ।",
         "message_taken": "वे अभी फ़ोन पर नहीं आ सकते। मैं आपका संदेश दे दूँगा। नमस्ते।",
@@ -65,11 +73,14 @@ LINES: dict[Language, dict[str, str]] = {
         "मुझे कोई ख़तरे का संकेत नहीं मिला। बात करने के लिए 1 दबाइए, कॉल बंद करने के लिए 2, "
         "या बताइए कि उनसे क्या पूछूँ।",
         "brief_suspicious": "नमस्ते {person}, मैं SafeRing हूँ। एक संदिग्ध कॉलर {owner} से बात "
-        "करना चाहता है, और मैंने उसे होल्ड पर रखा है। {signs}। बताइए कि उससे क्या पूछूँ। "
+        "करना चाहता है, और मैंने उसे होल्ड पर रखा है। {history}{signs}। बताइए कि उससे क्या पूछूँ। "
         "या कॉल बंद करने के लिए 2 दबाइए, या ख़ुद बात करने के लिए 1।",
         "asking": "मैं अभी उनसे बात करता हूँ।",
         "choose": "बात करने के लिए 1 दबाइए, कॉल बंद करने के लिए 2, या बताइए कि क्या पूछूँ।",
         "answer": 'उन्होंने कहा: "{text}"',
+        "no_answer_yet": "उन्होंने अभी जवाब नहीं दिया। आप कुछ और पूछ सकते हैं, या कॉल बंद करने के लिए 2 दबाइए।",
+        "seen_scam": "इस नंबर से पहले भी कॉल आई थी, और मैंने उसे धोखाधड़ी मानकर बंद किया था। ",
+        "seen_before": "इस नंबर से पहले भी कॉल आ चुकी है। ",
         "press_one": "यह कॉलर संदिग्ध लग रहा है, इसलिए बात करने के लिए फ़ोन पर 1 दबाइए।",
         "no_codes": "यह कोई कोड या खाता नंबर लग रहा है, इसलिए मैं इसे आगे नहीं बताऊँगा। उनसे और क्या पूछूँ?",
         "now_suspicious": "सावधान, यह कॉलर अब संदिग्ध लग रहा है। {signs}।",
