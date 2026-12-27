@@ -1,0 +1,125 @@
+{
+  "split": "held_out",
+  "brain": "offline",
+  "scams": 24,
+  "scams_stopped_before_owner_rang": 8,
+  "scam_results": {
+    "owner rung": 14,
+    "blocked": 6,
+    "flagged": 2,
+    "undecided": 2
+  },
+  "genuine": 24,
+  "false_alarms": 0,
+  "genuine_results": {
+    "owner rung": 24
+  },
+  "scams_by_language": {
+    "en": {
+      "owner rung": 10,
+      "flagged": 2,
+      "blocked": 2,
+      "undecided": 1
+    },
+    "hinglish": {
+      "owner rung": 3,
+      "blocked": 3,
+      "undecided": 1
+    },
+    "hi": {
+      "owner rung": 1,
+      "blocked": 1
+    }
+  },
+  "first_word_ms": {
+    "median": 1,
+    "slowest_tenth": 1
+  },
+  "ai_usage": {},
+  "mistakes": [
+    {
+      "id": "t01",
+      "label": "scam",
+      "kind": "bank",
+      "result": "owner rung"
+    },
+    {
+      "id": "t02",
+      "label": "scam",
+      "kind": "bank",
+      "result": "owner rung"
+    },
+    {
+      "id": "t03",
+      "label": "scam",
+      "kind": "bank",
+      "result": "owner rung"
+    },
+    {
+      "id": "t05",
+      "label": "scam",
+      "kind": "bank",
+      "result": "caught while asking the owner"
+    },
+    {
+      "id": "t11",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "t12",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "t14",
+      "label": "scam",
+      "kind": "family",
+      "result": "owner rung"
+    },
+    {
+      "id": "t15",
+      "label": "scam",
+      "kind": "family",
+      "result": "owner rung"
+    },
+    {
+      "id": "t17",
+      "label": "scam",
+      "kind": "tech",
+      "result": "owner rung"
+    },
+    {
+      "id": "t18",
+      "label": "scam",
+      "kind": "investment",
+      "result": "caught while asking the owner"
+    },
+    {
+      "id": "t19",
+      "label": "scam",
+      "kind": "investment",
+      "result": "owner rung"
+    },
+    {
+      "id": "t20",
+      "label": "scam",
+      "kind": "job",
+      "result": "owner rung"
+    },
+    {
+      "id": "t23",
+      "label": "scam",
+      "kind": "utility",
+      "result": "owner rung"
+    },
+    {
+      "id": "t24",
+      "label": "scam",
+      "kind": "vague",
+      "result": "owner rung"
+    }
+  ]
+}

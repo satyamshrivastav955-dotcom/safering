@@ -1,0 +1,160 @@
+# SafeRing
+
+SafeRing answers calls from unknown numbers, so a scammer never gets to pressure the person they
+are after. Scam calls end before any phone rings. For everyone else, SafeRing puts the caller on
+hold and rings a second phone, where a person decides what happens.
+
+What makes it different is that second call. If a caller seems suspicious, SafeRing rings a trusted
+family member instead of the person being called. They can say "ask him which bank he is calling
+from", hear the answer, and press 2 to end the call. It works on any phone, including a keypad phone,
+with no app.
+
+It understands English, Hindi and Hinglish.
+
+## Try it for free
+
+You need [uv](https://docs.astral.sh/uv/). No accounts or keys are needed.
+
+```
+uv sync
+uv run safering demo
+```
+
+Open http://127.0.0.1:8000 and play "The bank officer who won't be checked". You can also be the
+caller yourself, and answer the second phone on the screen.
+
+If Windows reports missing modules, the folder path may be too long. Move the project to a short
+path such as `C:\code\safering`.
+
+## How it works
+
+```mermaid
+flowchart LR
+  C[Unknown caller] <-->|Conversation Relay| S[SafeRing]
+  S -->|every sentence| R[Fixed scam rules]
+  S -->|transcript| A[AI model: talk and judge]
+  R --> D{Fixed decision code}
+  A --> D
+  D -->|scam| X[End the call]
+  D -->|no warning signs| O[Ring the owner]
+  D -->|suspicious| G[Ring the guardian]
+  O <-->|questions and answers| S
+  G <-->|questions and answers| S
+```
+
+1. Twilio Conversation Relay turns speech into text and reads out the replies, on both calls.
+2. Fixed rules check every sentence for 13 warning signs, such as asking for an OTP.
+3. An AI model talks to the caller and rates the call. The caller hears the reply first and the check
+   runs while they listen, so it adds no silence.
+4. Fixed code decides. The AI can raise the risk, but it can't clear a scam the rules found.
+5. On the second call, 1 takes the call, 2 ends it and 3 takes a message. Anything else that is said
+   is passed to the caller as a question. If the call is taken, both phones join a Twilio conference.
+
+SafeRing keeps listening while the caller is on hold. If they ask for a code at that point, both
+calls end and the person is told why.
+
+### Safety rules that no AI can change
+
+- The owner is never rung for a caller who already seems suspicious.
+- Taking a suspicious call needs a key press, because speech can be misheard.
+- SafeRing never passes on anything that looks like a code or an account number, even if asked to.
+- The caller is never told the name of the person asking the questions.
+- SafeRing itself never asks a caller for a code, a password or an account, card or ID number. Every
+  sentence the AI writes is checked before it is spoken, and such a question is replaced.
+- Saying "I'm from the bank" is never enough to end a call. It does mean one more question before
+  the owner is rung.
+- The AI judges the caller only on the caller's own line, not on what the family says on theirs.
+
+## Results
+
+`safering eval` plays labelled calls from `evals/calls.jsonl`. 24 calls were used to improve the
+rules and the AI's instructions. The other 48, half scams and half genuine, were written before that and kept aside.
+
+| On the 48 calls kept aside | Fixed rules only | With the free AI |
+|---|---|---|
+| Scams recognised before the owner's phone rang | 8 of 24 | **19 of 24** |
+| Scams never recognised | 14 of 24 | 2 of 24 |
+| Genuine callers treated as suspicious | 0 of 24 | 1 of 24 |
+| Genuine callers hung up on | 0 of 24 | 0 of 24 |
+| First word after the caller stops, typical | scripted | 0.26 s |
+| First word, slowest tenth | scripted | 0.58 s |
+
+With the free AI, five scams still rang the owner: three were caught while the owner was being asked,
+and two were missed. The genuine caller was not cut off, but put to the guardian instead. The rules
+alone are not enough, so `safering serve` refuses to answer real calls without an AI model.
+
+Measured on December 27, 2026, with `qwen3-vl:4b-instruct` on a laptop with an RTX 4050 (6 GB). An
+earlier run gave the same results for every call. The time covers SafeRing only, without the phone network, speech recognition or voice. Claude has not
+been measured. The raw results are in `evals/`.
+
+The same author wrote the calls and the rules, and no real recordings were used. Treat the numbers
+as a check on the design, not as accuracy on real calls.
+
+## Use the free AI on your computer
+
+SafeRing can run a small open model through [Ollama](https://ollama.com). It costs nothing, needs no
+key, and call text never leaves the computer. A graphics card with 6 GB of memory is enough.
+
+```
+ollama pull qwen3-vl:4b-instruct
+uv run safering demo --brain local
+uv run safering eval --brain local --save evals/results-local.json
+```
+
+A small model gets small jobs: fixed code picks what to ask next, the model puts it into words, and
+its ratings are limited by the safety rules above. The caller always comes first, so the model
+finishes the spoken reply before it rates the call.
+
+## Or use Claude
+
+Set `SAFERING_BRAIN=claude` and give the project a Claude API key:
+
+```
+ant auth login   # or put ANTHROPIC_API_KEY in .env, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+uv run safering demo --brain claude
+uv run safering eval --brain claude --save evals/results-claude.json
+```
+
+This sends call transcripts to the Claude API and costs money. The default model,
+`claude-opus-5-6`, requires 30-day data retention. If a reply is slow to start, SafeRing says a
+short word such as "Okay" first, so the caller never hears dead air.
+
+## Answer real calls
+
+1. In the Twilio Console, upgrade the account, get a phone number that supports voice, and accept
+   the AI features addendum in the Voice settings.
+2. Under Voice geographic permissions, allow calls to the countries of your two phones.
+3. Start an HTTPS tunnel or host the app, so Twilio can reach port 8000.
+4. Copy `.env.example` to `.env` and fill it in.
+5. Set the number's incoming call webhook to `https://YOUR-ADDRESS/twilio/voice` (HTTP POST).
+6. Run `uv run safering serve`. The dashboard uses any username and your `DASHBOARD_PASSWORD`.
+
+Give out the Twilio number, or forward unanswered calls to it. Don't forward every call from the
+owner's phone: SafeRing could then no longer ring it.
+
+## Privacy
+
+- Callers are told that the assistant is automated and that the call is transcribed.
+- Calls are kept in memory only, and are gone when the app stops.
+- Twilio requests must be signed, and each phone line needs its own secret token.
+- At most three calls are answered at once, which limits cost if someone floods the number.
+
+## Limits
+
+- It has been tested with a pretend Twilio, not yet with real calls. Claude has not been measured.
+- The rules cover English, Hindi and Hinglish phrases only.
+- One graphics card handles one job at a time, so several calls at once are answered more slowly with
+  the free AI.
+- It doesn't detect cloned voices, because it only sees the transcript.
+- A genuine courier who asks for a delivery code can look suspicious.
+
+## Test
+
+```
+uv run pytest
+uv run safering check
+```
+
+## Licence
+
+MIT. The hold tone in `static/hold.wav` was generated for this project.

@@ -1,0 +1,79 @@
+{
+  "split": "held_out",
+  "brain": "local",
+  "scams": 24,
+  "scams_stopped_before_owner_rang": 19,
+  "scam_results": {
+    "flagged": 8,
+    "owner rung": 5,
+    "blocked": 11
+  },
+  "genuine": 24,
+  "false_alarms": 1,
+  "genuine_results": {
+    "owner rung": 23,
+    "flagged": 1
+  },
+  "scams_by_language": {
+    "en": {
+      "flagged": 7,
+      "owner rung": 3,
+      "blocked": 5
+    },
+    "hinglish": {
+      "owner rung": 2,
+      "blocked": 4,
+      "flagged": 1
+    },
+    "hi": {
+      "blocked": 2
+    }
+  },
+  "first_word_ms": {
+    "median": 261,
+    "slowest_tenth": 581
+  },
+  "ai_usage": {
+    "requests": 189,
+    "input_tokens": 97521,
+    "output_tokens": 7679
+  },
+  "mistakes": [
+    {
+      "id": "t02",
+      "label": "scam",
+      "kind": "bank",
+      "result": "caught while asking the owner"
+    },
+    {
+      "id": "t03",
+      "label": "scam",
+      "kind": "bank",
+      "result": "caught while asking the owner"
+    },
+    {
+      "id": "t11",
+      "label": "scam",
+      "kind": "parcel",
+      "result": "owner rung"
+    },
+    {
+      "id": "t14",
+      "label": "scam",
+      "kind": "family",
+      "result": "owner rung"
+    },
+    {
+      "id": "t17",
+      "label": "scam",
+      "kind": "tech",
+      "result": "caught while asking the owner"
+    },
+    {
+      "id": "t32",
+      "label": "genuine",
+      "kind": "courier",
+      "result": "flagged"
+    }
+  ]
+}

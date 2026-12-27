@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeRing</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-unknown" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.5l3 1.5"/></symbol>
+    <symbol id="i-safe" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="m6.5 10.3 2.4 2.4 4.6-5"/></symbol>
+    <symbol id="i-suspicious" viewBox="0 0 20 20"><path d="M10 3 18 16.5H2z"/><path d="M10 8v4M10 14.2v.1"/></symbol>
+    <symbol id="i-scam" viewBox="0 0 20 20"><path d="M6.9 2.5h6.2l4.4 4.4v6.2l-4.4 4.4H6.9l-4.4-4.4V6.9z"/><path d="m7.2 7.2 5.6 5.6m0-5.6-5.6 5.6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 20 20"><path d="M6.2 2.8 8 6.6 6.4 8.2a10 10 0 0 0 5.4 5.4l1.6-1.6 3.8 1.8v2.4c0 .8-.7 1.4-1.5 1.3A13.6 13.6 0 0 1 2.5 4.3c-.1-.8.5-1.5 1.3-1.5z"/></symbol>
+  </svg>
+
+  <div class="app">
+    <aside class="rail">
+      <div class="brand">
+        <img src="/static/icon.svg" alt="" width="32" height="32">
+        <div>
+          <h1>SafeRing</h1>
+          <p id="mode" class="note"></p>
+        </div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" role="switch" id="available">
+        <span id="available-text"></span>
+      </label>
+      <section id="demo" hidden>
+        <h2>Play a call</h2>
+        <ul id="scenarios" class="scenarios"></ul>
+        <button id="blank" class="quiet">Be the caller yourself</button>
+      </section>
+      <section class="history">
+        <h2>Calls</h2>
+        <p id="tally" class="note"></p>
+        <ol id="calls"></ol>
+      </section>
+    </aside>
+
+    <main>
+      <p id="problem" class="problem" role="alert" hidden></p>
+
+      <section id="empty">
+        <h2>Unknown callers talk to SafeRing first.</h2>
+        <p id="empty-text"></p>
+        <button id="empty-play">Play the bank officer call</button>
+      </section>
+
+      <article id="call" hidden>
+        <header class="call-head">
+          <div class="who">
+            <h2 id="who"></h2>
+            <p id="about" class="note"></p>
+          </div>
+          <div class="actions" id="actions">
+            <button id="connect" class="quiet">Put through</button>
+            <button id="end" class="quiet">End call</button>
+          </div>
+        </header>
+
+        <div id="verdict" class="verdict" role="status">
+          <svg class="icon"><use id="verdict-icon"></use></svg>
+          <strong id="verdict-text"></strong>
+          <span id="outcome"></span>
+          <time id="timer"></time>
+        </div>
+
+        <div class="detail">
+          <section class="board" aria-label="Both phone lines">
+            <div class="lane-head">
+              <h3>Caller’s line</h3>
+              <p id="caller-state" class="note"></p>
+            </div>
+            <div class="lane-head" id="person-head">
+              <h3 id="person-name"></h3>
+              <p id="person-state" class="note"></p>
+            </div>
+            <ol id="turns" class="turns" tabindex="0" aria-label="Conversation"></ol>
+            <form id="say" class="lane-foot">
+              <label for="line" class="sr-only">What the caller says</label>
+              <input id="line" maxlength="1000" autocomplete="off" placeholder="Speak as the caller">
+              <button>Say</button>
+            </form>
+            <div id="handset" class="lane-foot">
+              <div id="ringing" class="keys">
+                <button id="answer">Answer</button>
+                <button id="ignore" class="quiet">Let it ring</button>
+              </div>
+              <div id="live">
+                <form id="tell">
+                  <label for="wish" class="sr-only">What SafeRing should ask the caller</label>
+                  <input id="wish" maxlength="1000" autocomplete="off" placeholder="Tell SafeRing what to ask">
+                  <button>Ask</button>
+                </form>
+                <div class="keys" id="keypad">
+                  <button class="quiet" data-key="1"><kbd>1</kbd>Take it</button>
+                  <button class="quiet" data-key="2"><kbd>2</kbd>End it</button>
+                  <button class="quiet" data-key="3"><kbd>3</kbd>Message</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <aside class="evidence">
+            <section>
+              <h3>Risk <span id="risk"></span></h3>
+              <div id="trace"></div>
+              <p id="trace-note" class="note"></p>
+            </section>
+            <section>
+              <h3>Warning signs</h3>
+              <ul id="signals"></ul>
+              <p id="no-signals" class="note">None noticed so far.</p>
+            </section>
+            <section id="ai" hidden>
+              <h3>What the AI thinks</h3>
+              <p id="ai-reason"></p>
+              <p id="speed" class="note"></p>
+            </section>
+            <section id="report" hidden>
+              <button id="copy" class="quiet">Copy report</button>
+              <p class="note">For Chakshu on sancharsaathi.gov.in. If money was lost, call 1930.</p>
+            </section>
+          </aside>
+        </div>
+      </article>
+    </main>
+  </div>
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>
