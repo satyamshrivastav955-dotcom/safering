@@ -8,8 +8,9 @@ import anthropic
 import httpx2
 import pytest
 
-from safering.brain import ClaudeBrain, OfflineBrain, plain_question
+from safering.brain import OfflineBrain, plain_question
 from safering.calls import Call
+from safering.claude import ClaudeBrain
 from safering.lines import line
 from safering.risk import find_signals
 

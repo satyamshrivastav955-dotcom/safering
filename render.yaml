@@ -1,0 +1,14 @@
+# Puts the practice calls online for free at https://render.com. No phone, key or name is needed there.
+services:
+  - type: web
+    name: safering
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: uv sync --locked --no-dev
+    startCommand: uv run --no-sync safering practice --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: SAFERING_BRAIN
+        value: offline

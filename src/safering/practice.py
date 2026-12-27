@@ -26,6 +26,8 @@ log = logging.getLogger(__name__)
 
 OWNER = "Asha"
 MAX_ACTIVE = 6
+# Without an AI model a practice call costs next to nothing, so a website can take more visitors.
+MAX_ACTIVE_SCRIPTED = 40
 MAX_PER_DAY = 150
 # How many questions a scammer puts up with before he asks for what he really wants.
 PATIENCE = 5
@@ -449,7 +451,14 @@ class PracticeScreener(Screener):
 
     brain: PracticeBrain
 
-    def __init__(self, brain: Brain, *, answer_after: float = 1.8) -> None:
+    def __init__(
+        self,
+        brain: Brain,
+        *,
+        answer_after: float = 1.8,
+        at_once: int = MAX_ACTIVE,
+        per_day: int | None = MAX_PER_DAY,
+    ) -> None:
         # Visitors must never learn the real owner's name, or use up a paid AI key.
         for_owner = getattr(brain, "for_owner", None)
         super().__init__(
@@ -461,14 +470,14 @@ class PracticeScreener(Screener):
             hold_for=600,
         )
         self.answer_after = answer_after
+        self.at_once = at_once
+        self.per_day = per_day
         self.rounds: dict[str, Round] = {}
 
     async def begin(self, seen: list[str], caller: str = "Practice caller") -> Call:
         """Start a practice call, up to the moment when the person's phone rings."""
-        if (
-            self.store.active("practice") >= MAX_ACTIVE
-            or self.store.today("practice") >= MAX_PER_DAY
-        ):
+        used_up = self.per_day is not None and self.store.today("practice") >= self.per_day
+        if used_up or self.store.active("practice") >= self.at_once:
             raise PracticeFull
         self.rounds = {key: kept for key, kept in self.rounds.items() if self.store.get(key)}
         character = next_character(seen)

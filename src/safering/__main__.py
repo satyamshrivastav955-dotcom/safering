@@ -14,7 +14,7 @@ from pathlib import Path
 import uvicorn
 from dotenv import dotenv_values
 
-from .app import create_app, make_screener
+from .app import create_app, create_practice_site, make_screener
 from .calls import Call
 from .config import ConfigError, Settings
 from .evaluate import EvaluationStopped, as_text, evaluate
@@ -76,6 +76,7 @@ def main() -> None:
     for name, text in (
         ("demo", "open the dashboard on this computer with simulated calls"),
         ("serve", "answer real phone calls through Twilio"),
+        ("practice", "a public website with practice calls only, without phones or private data"),
         ("check", "run every scripted call and print the results"),
         ("eval", "measure accuracy on the labelled calls in a file"),
     ):
@@ -83,8 +84,10 @@ def main() -> None:
         command.add_argument(
             "--brain", choices=("offline", "local", "claude"), help="override the .env"
         )
-        if name in ("demo", "serve"):
+        if name in ("demo", "serve", "practice"):
             command.add_argument("--port", type=int, default=8000)
+        if name == "practice":
+            command.add_argument("--host", default="127.0.0.1", help="0.0.0.0 on a web server")
         if name == "eval":
             command.add_argument("--calls", type=Path, default=Path("evals/calls.jsonl"))
             command.add_argument(
@@ -115,15 +118,18 @@ def main() -> None:
             if args.save:
                 args.save.write_text(json.dumps(report.to_dict(), indent=2) + "\n", "utf8")
             return
-        app = create_app(settings, phone=args.command == "serve")
+        if args.command == "practice":
+            app = create_practice_site(settings)
+        else:
+            app = create_app(settings, phone=args.command == "serve")
     except ConfigError as error:
         sys.exit(f"Setup problem: {error}")
     except EvaluationStopped as error:
         sys.exit(f"Stopped: {error}")
-    print(f"SafeRing dashboard: http://127.0.0.1:{args.port} ({settings.brain} mode)")
-    uvicorn.run(
-        app, host="127.0.0.1", port=args.port, log_level="warning", timeout_graceful_shutdown=2
-    )
+    host = getattr(args, "host", "127.0.0.1")
+    what = "practice calls" if args.command == "practice" else "dashboard"
+    print(f"SafeRing {what}: http://127.0.0.1:{args.port} ({settings.brain} mode)", flush=True)
+    uvicorn.run(app, host=host, port=args.port, log_level="warning", timeout_graceful_shutdown=2)
 
 
 if __name__ == "__main__":

@@ -158,6 +158,19 @@ the link can question callers. To replace the link, delete `data/family-key` and
 and question a practice caller, without seeing anything about real calls. At most six people can
 practise at once, 150 times a day.
 
+## Put only the practice calls online
+
+```
+uv run safering practice
+```
+
+This starts a website with nothing but the practice calls: no dashboard, no family app, no phone, no names
+and no keys. It needs no AI model. The callers answer from a script, and up to 40 people can play at once.
+
+It runs on a small free server. `render.yaml` holds the settings for [Render](https://render.com), whose free
+plan sleeps after 15 quiet minutes, so the first visitor after that waits. Limited to a tenth of a processor
+on our own computer, it started in 29 seconds, used 75 MB of memory, and eight people could play at once.
+
 ## Privacy
 
 - Callers are told that the assistant is automated and that the call is transcribed.

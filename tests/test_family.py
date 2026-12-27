@@ -23,10 +23,11 @@ from test_app import (
     until_end,
 )
 
-from safering.app import create_app
+from safering.app import create_app, create_practice_site
+from safering.config import Settings
 from safering.dialer import TwilioDialer
 from safering.lines import line
-from safering.practice import BY_ID
+from safering.practice import BY_ID, MAX_ACTIVE_SCRIPTED
 
 
 def key(client):
@@ -202,3 +203,27 @@ def test_a_visitor_can_also_be_the_caller(public):
     chosen = hook(public, "/twilio/menu", CallSid="CA8", From="+15550001111", Digits="2")
     relay = ET.fromstring(chosen.text).find("Connect/ConversationRelay")
     assert "answering for Sunita" in relay.get("welcomeGreeting")
+
+
+def test_the_practice_website_has_practice_calls_and_nothing_else():
+    app = create_practice_site(Settings(owner_name="Secret Name", dashboard_password="x"))
+    with TestClient(app, base_url="https://safering.example") as client:
+        for path in ("/", "/family"):
+            assert client.get(path).url.path == "/practice"
+        assert client.get("/healthz").json() == {"status": "ok"}
+        for path in ("/api/state", "/api/scenarios", "/api/family/state", "/twilio/voice"):
+            assert client.get(path).status_code == 404
+        begun = client.post("/api/practice", json={"seen": []}, headers={"X-SafeRing": "1"})
+        assert begun.status_code == 201 and begun.json()["call"]["consult"]["name"] == "Meera"
+        assert "Secret Name" not in begun.text
+
+
+def test_the_practice_website_takes_many_visitors_when_no_ai_is_used():
+    app = create_practice_site(Settings())
+    with TestClient(app, base_url="https://safering.example") as client:
+
+        def begin():
+            return client.post("/api/practice", json={"seen": []}, headers={"X-SafeRing": "1"})
+
+        assert {begin().status_code for _ in range(MAX_ACTIVE_SCRIPTED)} == {201}
+        assert begin().status_code == 429

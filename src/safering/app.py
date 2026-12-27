@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import Dial, VoiceResponse
 
-from .brain import Brain, ClaudeBrain, OfflineBrain
+from .brain import Brain, OfflineBrain
 from .calls import Call, CallStore, Outcome, Person
 from .config import ConfigError, Settings
 from .dialer import LONGEST_CALL, TwilioDialer, relay_twiml
@@ -33,7 +33,7 @@ from .family import (
     practice_routes,
 )
 from .local import LocalBrain
-from .practice import PracticeFull, PracticeScreener
+from .practice import MAX_ACTIVE_SCRIPTED, PracticeFull, PracticeScreener
 from .records import Archive
 from .relay import CallerLeg, Leg, PersonLeg
 from .scenarios import SCENARIOS
@@ -64,6 +64,8 @@ def make_brain(settings: Settings) -> Brain:
     if settings.brain == "local":
         return LocalBrain(settings.owner_name, settings.local_model, settings.local_url)
     if settings.brain == "claude":
+        from .claude import ClaudeBrain
+
         brain = ClaudeBrain(settings.owner_name, settings.model, settings.voice_model)
         client = brain.client
         if not (client.api_key or client.auth_token or client.credentials):
@@ -112,20 +114,8 @@ def create_app(
         dialer = dialer or TwilioDialer(settings)
     screener = make_screener(settings, brain, dialer if phone else None)
     practice = PracticeScreener(screener.brain)
-    store = screener.store
-
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        keep_ready = getattr(screener.brain, "keep_ready", None)
-        task = asyncio.create_task(keep_ready()) if keep_ready else None
-        yield
-        if task:
-            task.cancel()
-
-    app = FastAPI(
-        title="SafeRing", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
-    )
-    app.state.store = store
+    app = _new_app(screener.brain)
+    app.state.store = screener.store
 
     if phone:
         assert dialer is not None
@@ -143,6 +133,49 @@ def create_app(
     app.include_router(family_routes(screener, changes), dependencies=family)
     app.include_router(
         practice_routes(practice, changes), dependencies=[] if settings.public_practice else family
+    )
+    return app
+
+
+def create_practice_site(settings: Settings, brain: Brain | None = None) -> FastAPI:
+    """A public website with practice calls only.
+
+    It has no dashboard, no phone and no family app, and it needs no names, numbers or keys, so there
+    is nothing private on the server it runs on.
+    """
+    brain = brain or make_brain(settings)
+    scripted = not hasattr(brain, "for_owner")
+    practice = (
+        PracticeScreener(brain, at_once=MAX_ACTIVE_SCRIPTED, per_day=None)
+        if scripted
+        else PracticeScreener(brain)
+    )
+    app = _new_app(brain)
+    app.state.store = practice.store
+
+    @app.get("/")
+    @app.get("/family")
+    async def to_practice() -> RedirectResponse:
+        return RedirectResponse("/practice")
+
+    app.include_router(page_routes())
+    app.include_router(practice_routes(practice, [Depends(_same_site)]))
+    return app
+
+
+def _new_app(brain: Brain) -> FastAPI:
+    """What every SafeRing server has: pictures and scripts, a health check and safe headers."""
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        keep_ready = getattr(brain, "keep_ready", None)
+        task = asyncio.create_task(keep_ready()) if keep_ready else None
+        yield
+        if task:
+            task.cancel()
+
+    app = FastAPI(
+        title="SafeRing", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
 
     @app.get("/healthz")
